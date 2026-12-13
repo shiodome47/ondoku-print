@@ -14,6 +14,9 @@
 - 計算（`src/core/`）は画面なし。テストを足す（`src/core/core.test.ts`）
 - スクリプトは、このブラウザの中（localStorage）にだけ残す。外へ送る機能を足すときは、何を送るかを画面に書く
 - 見本の文に、市販の教材（TOEIC の問題など）の文を入れない
+- 同期では、どちらかを選ばせない。両方を合わせる（`src/core/store.ts` の `merge`）。スクリプトを消すときは、消した印を残す（`removeScript` を通す）。同期や、ほかのタブから受け取った中身は、`App.tsx` の `receive` を通す（もう一度送らないように）。`src/shiodome-sync.ts` は書き換えない（直すなら shiodome-sync のリポジトリで）
+- 端末追加の URL（`#sync=…`）は、開いただけでは参加しない（`JoinDialog` で確かめる）
+- 辞書を引く計算は、アプリの中の部品 `src/packages/eiwa/`（もとは、ちょっと辞書）。ほかのアプリでも要るときは、npm の部品にする。辞書のファイル（`public/dict/`）は ejdict（パブリックドメイン）
 
 ## 確かめる
 

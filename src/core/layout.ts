@@ -30,6 +30,8 @@ export type Layout = {
   underline: boolean
   /** 最後にまとめるとき、新しい紙から始める */
   vocabNewPage: boolean
+  /** 意味を書いていない語は、辞書の意味を載せる */
+  autoMeaning: boolean
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -48,6 +50,7 @@ export const DEFAULT_LAYOUT: Layout = {
   vocabSize: 11,
   underline: true,
   vocabNewPage: true,
+  autoMeaning: true,
 }
 
 export const LIMITS = {
@@ -84,5 +87,6 @@ export function readLayout(v: unknown): Layout {
     vocabSize: clamp(o.vocabSize, 'vocabSize', d.vocabSize),
     underline: bool(o.underline, d.underline),
     vocabNewPage: bool(o.vocabNewPage, d.vocabNewPage),
+    autoMeaning: bool(o.autoMeaning, d.autoMeaning),
   }
 }

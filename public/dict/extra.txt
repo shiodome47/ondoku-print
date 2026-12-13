@@ -1,0 +1,26 @@
+# 自分で足す辞書（ちょっと辞書の extra.txt と同じもの）。「見出し語 <タブ> 意味」を 1 行ずつ書く（# で始まる行は読まない）。
+# ここに書いた意味は、元の辞書（ejdict.txt）より先に出る。
+imo	《ネット》私の考えでは（in my opinion）
+imho	《ネット》私のつたない考えでは（in my humble opinion）
+btw	《ネット》ところで（by the way）
+tbh	《ネット》正直に言うと（to be honest）
+fwiw	《ネット》参考までに（for what it's worth）
+afaik	《ネット》私の知るかぎり（as far as I know）
+iirc	《ネット》私の記憶が正しければ（if I recall correctly）
+idk	《ネット》わからない（I don't know）
+ngl	《ネット》正直なところ（not gonna lie）
+lmk	《ネット》知らせてね（let me know）
+fyi	《ネット》ご参考までに（for your information）
+asap	できるだけ早く（as soon as possible）
+irl	《ネット》現実の世界で（in real life）
+lol	《ネット》（笑）（laughing out loud）
+thx	《ネット》ありがとう（thanks）
+pls	《ネット》お願い（please）
+gm	《ネット》おはよう（good morning）
+gn	《ネット》おやすみ（good night）
+dm	《ネット》ダイレクトメッセージ（を送る）
+gonna	going to のくだけた形（〜するつもり）
+wanna	want to のくだけた形（〜したい）
+gotta	have got to のくだけた形（〜しなければ）
+kinda	kind of のくだけた形（ちょっと・なんだか）
+outsource	〈仕事など〉を外部に任せる,外注する

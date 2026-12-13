@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readLayout, DEFAULT_LAYOUT } from './layout'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
-import { readSaved, titleOf } from './store'
+import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
 import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
 
 const LINGQ = `Part four, directions.
@@ -183,5 +183,36 @@ describe('paginate（紙の下の欄）', () => {
   it('新しい紙から始める', () => {
     const p = paginate([{ height: 10, gapBefore: 0 }, { height: 10, gapBefore: 0, breakBefore: true }], 100)
     expect(p.map((x) => x.items)).toEqual([[0], [1]])
+  })
+})
+
+describe('merge・removeScript・payload', () => {
+  const sc = (id: string, at: number, text = id): Script => ({ id, title: '', text, vocab: '', updatedAt: at })
+  const base = (scripts: Script[], deleted: Deleted[] = [], layoutAt = 0): Saved => ({ scripts, deleted, currentId: scripts[0]?.id ?? null, layout: DEFAULT_LAYOUT, layoutAt })
+
+  it('片方にしか無いものは残し、同じものは新しいほう', () => {
+    const m = merge(base([sc('a', 1), sc('b', 5, 'b-old')]), base([sc('b', 9, 'b-new'), sc('c', 2)]))
+    expect(m.scripts.map((s) => [s.id, s.text]).sort()).toEqual([['a', 'a'], ['b', 'b-new'], ['c', 'c']])
+  })
+
+  it('消した印が新しければ消え、消したあとで直したものは残る', () => {
+    const local = removeScript(base([sc('a', 1), sc('b', 1)]), 'a', 10)
+    expect(local.scripts.map((s) => s.id)).toEqual(['b'])
+    expect(merge(local, base([sc('a', 5), sc('b', 1)])).scripts.map((s) => s.id)).toEqual(['b'])
+    const m = merge(local, base([sc('a', 20)]))
+    expect(m.scripts.map((s) => s.id).sort()).toEqual(['a', 'b'])
+    expect(m.deleted).toEqual([])
+  })
+
+  it('紙の見え方は、あとで変えたほう', () => {
+    const other = { ...base([], [], 9), layout: { ...DEFAULT_LAYOUT, fontSize: 30 } }
+    expect(merge(base([], [], 3), other).layout.fontSize).toBe(30)
+    expect(merge({ ...other, layoutAt: 20 }, base([], [], 3)).layout.fontSize).toBe(30)
+  })
+
+  it('書き出した形を読む。ほかのアプリのファイルは読まない', () => {
+    const p = toPayload(base([sc('a', 1)], [{ id: 'z', at: 3 }]))
+    expect(readPayload(JSON.parse(JSON.stringify(p)))).toEqual(p)
+    expect(readPayload({ app: 'dandori', scripts: [] })).toBeNull()
   })
 })
