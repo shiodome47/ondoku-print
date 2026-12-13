@@ -6,6 +6,8 @@ export type Script = {
   id: string
   title: string
   text: string
+  /** 語彙・チャンク（1 行に 1 つ。「語 = 意味」） */
+  vocab: string
   /** 最後に直した時刻（ミリ秒） */
   updatedAt: number
 }
@@ -27,7 +29,7 @@ export function readSaved(v: unknown): Saved {
         if (!s || typeof s !== 'object') return []
         const x = s as Partial<Record<keyof Script, unknown>>
         if (typeof x.id !== 'string' || typeof x.text !== 'string') return []
-        return [{ id: x.id, title: typeof x.title === 'string' ? x.title : '', text: x.text, updatedAt: typeof x.updatedAt === 'number' ? x.updatedAt : 0 }]
+        return [{ id: x.id, title: typeof x.title === 'string' ? x.title : '', text: x.text, vocab: typeof x.vocab === 'string' ? x.vocab : '', updatedAt: typeof x.updatedAt === 'number' ? x.updatedAt : 0 }]
       })
     : []
   const currentId = typeof o.currentId === 'string' && scripts.some((s) => s.id === o.currentId) ? o.currentId : (scripts[0]?.id ?? null)

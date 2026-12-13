@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_LAYOUT, LIMITS, type Layout } from './core/layout'
 import { parseScript } from './core/parse'
 import type { Page } from './core/paginate'
 import { readSaved, titleOf, type Saved, type Script } from './core/store'
 import { Sheets } from './Sheets'
+import { firstAppearance, parseVocab } from './core/vocab'
 
 const KEY = 'ondoku-print:v1'
+
+const SAMPLE_VOCAB = `community garden = 地域の菜園
+plant = 植える
+take a pair of ~ = ～を 1 組とる
+move ~ outside = ～を外に出す`
 
 const SAMPLE = `» Good morning, everyone, and welcome to the community garden.
 Today we are going to plant tomatoes and beans.
@@ -21,7 +27,7 @@ function load(): Saved {
   } catch {
     // 読めなければ、はじめから
   }
-  const first: Script = { id: newId(), title: 'ためしの文', text: SAMPLE, updatedAt: Date.now() }
+  const first: Script = { id: newId(), title: 'ためしの文', text: SAMPLE, vocab: SAMPLE_VOCAB, updatedAt: Date.now() }
   return { scripts: [first], currentId: first.id, layout: DEFAULT_LAYOUT }
 }
 
@@ -48,12 +54,30 @@ export function App() {
   }, [saved])
 
   const blocks = useMemo(() => parseScript(cur?.text ?? '', { mode: L.mode, split: L.split }), [cur?.text, L.mode, L.split])
+  const vocab = useMemo(() => parseVocab(cur?.vocab ?? ''), [cur?.vocab])
+  const missing = useMemo(() => {
+    const f = firstAppearance(blocks.map((b) => b.text), vocab)
+    return vocab.filter((_, i) => f[i] === null).map((v) => v.term)
+  }, [blocks, vocab])
+  const scriptBox = useRef<HTMLTextAreaElement>(null)
+  // 本文で選んだところを、語彙の欄の最後に足す
+  const addSelection = () => {
+    const el = scriptBox.current
+    if (!el || !cur) return
+    const sel = el.value.slice(el.selectionStart, el.selectionEnd).replace(/^(?:»|≫|>>)\s*/, '').replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (!sel) {
+      alert('先に、スクリプトの欄で語やチャンクを選んでください（ドラッグで選ぶ）')
+      return
+    }
+    const v = cur.vocab.replace(/\s+$/, '')
+    setScript({ vocab: (v ? v + '\n' : '') + sel + ' = ' })
+  }
 
   const setLayout = (patch: Partial<Layout>) => setSaved((s) => ({ ...s, layout: { ...s.layout, ...patch } }))
   const setScript = (patch: Partial<Script>) =>
     setSaved((s) => ({ ...s, scripts: s.scripts.map((x) => (x.id === s.currentId ? { ...x, ...patch, updatedAt: Date.now() } : x)) }))
   const addScript = () => {
-    const s: Script = { id: newId(), title: '', text: '', updatedAt: Date.now() }
+    const s: Script = { id: newId(), title: '', text: '', vocab: '', updatedAt: Date.now() }
     setSaved((v) => ({ ...v, scripts: [s, ...v.scripts], currentId: s.id }))
   }
   const removeScript = () => {
@@ -103,8 +127,31 @@ export function App() {
               </label>
               <label className="op-field">
                 <span>スクリプト（LingQ などからコピーして、そのまま貼る。行の頭の » は、話す人が変わる印）</span>
-                <textarea value={cur.text} rows={12} spellCheck={false} onChange={(e) => setScript({ text: e.target.value })} placeholder="ここに英文を貼る" />
+                <textarea ref={scriptBox} value={cur.text} rows={12} spellCheck={false} onChange={(e) => setScript({ text: e.target.value })} placeholder="ここに英文を貼る" />
               </label>
+              <div className="op-field">
+                <span className="op-field-head">
+                  語彙・チャンク
+                  <button type="button" onClick={addSelection}>本文で選んだところを足す</button>
+                </span>
+                <textarea
+                  aria-label="語彙・チャンク"
+                  value={cur.vocab}
+                  rows={6}
+                  spellCheck={false}
+                  onChange={(e) => setScript({ vocab: e.target.value })}
+                  placeholder={'1 行に 1 つ。例:\nstop by = 立ち寄る\nheighten = 高める\nlet ~ know = ～に知らせる'}
+                />
+                <small className="op-muted">
+                  「語 = 意味」（タブ・：でもよい。意味は無くてもよい）。形が変わったもの（stopped・stopping）も見つける。<code>~</code> は間に入る語（let ~ know → let me know）。
+                </small>
+                {vocab.length > 0 && (
+                  <small className={missing.length ? 'op-warn-text' : 'op-muted'}>
+                    本文で見つかった: {vocab.length - missing.length} / {vocab.length}
+                    {missing.length > 0 && `（見つからない: ${missing.join('・')}。最後にまとめるときだけ載る）`}
+                  </small>
+                )}
+              </div>
             </>
           ) : (
             <p className="op-muted">「＋ 新しく」で、スクリプトを足します。</p>
@@ -139,6 +186,22 @@ export function App() {
             <Check checked={L.title} onChange={(v) => setLayout({ title: v })}>1 枚目の上に題名を出す</Check>
             <Check checked={L.pageNumbers} onChange={(v) => setLayout({ pageNumbers: v })}>紙の下に番号（1 / 3）</Check>
           </fieldset>
+          <fieldset className="op-choice">
+            <legend>語彙・チャンクを載せるところ</legend>
+            <Radio name="vplace" checked={L.vocabPlace === 'page'} onChange={() => setLayout({ vocabPlace: 'page' })}>各ページの下（そのページで初めて出たもの）</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'end'} onChange={() => setLayout({ vocabPlace: 'end' })}>最後にまとめて</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'off'} onChange={() => setLayout({ vocabPlace: 'off' })}>載せない</Radio>
+          </fieldset>
+          {L.vocabPlace !== 'off' && (
+            <>
+              <Slider label="語彙の文字の大きさ" unit="pt" k="vocabSize" value={L.vocabSize} onChange={(v) => setLayout({ vocabSize: v })} />
+              <fieldset className="op-choice">
+                <Check checked={L.underline} onChange={(v) => setLayout({ underline: v })}>本文の、語彙に入れた語に下線</Check>
+                {L.vocabPlace === 'end' && <Check checked={L.vocabNewPage} onChange={(v) => setLayout({ vocabNewPage: v })}>新しい紙から始める</Check>}
+              </fieldset>
+            </>
+          )}
+
           <button type="button" className="op-link" onClick={() => setSaved((s) => ({ ...s, layout: DEFAULT_LAYOUT }))}>見え方をはじめに戻す</button>
         </section>
       </aside>
@@ -154,7 +217,7 @@ export function App() {
           </button>
         </div>
         <p className="op-tip">印刷の画面では、用紙を <b>A4</b>、倍率を <b>100%（既定）</b>にします。余白は「デフォルト」のままで大丈夫です。</p>
-        <Sheets blocks={blocks} title={cur?.title ?? ''} layout={L} onPages={setPages} />
+        <Sheets blocks={blocks} title={cur?.title ?? ''} vocab={vocab} layout={L} onPages={setPages} />
       </main>
     </div>
   )

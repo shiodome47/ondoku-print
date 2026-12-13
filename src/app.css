@@ -50,6 +50,10 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 .op-field { display: grid; gap: 4px; }
 .op-field > span { font-size: 13px; color: var(--muted); }
 .op-muted { color: var(--muted); margin: 0; }
+.op-warn-text { color: var(--danger); }
+.op-field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.op-field-head button { font-size: 12px; padding: 2px 8px; color: var(--text); }
+.op-field small { font-size: 12px; line-height: 1.5; }
 
 .op-slider { display: grid; gap: 2px; }
 .op-slider-head { display: flex; justify-content: space-between; font-size: 14px; }
@@ -107,3 +111,13 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
   .op-sheet { box-shadow: none; break-after: page; page-break-after: always; }
   .op-sheet:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* 語彙・チャンク */
+.op-u { text-decoration-thickness: 0.06em; text-underline-offset: 0.18em; }
+.op-v { display: grid; grid-template-columns: minmax(5em, 38%) 1fr; column-gap: 0.9em; line-height: 1.45; color: #000; }
+.op-v b { font-weight: 700; overflow-wrap: break-word; }
+.op-v span { overflow-wrap: break-word; }
+.op-vhead { margin: 0; font-size: 1.25em; line-height: 1.4; padding-bottom: 0.2em; border-bottom: 1px solid #999; }
+.op-foot { border-top: 1px solid #999; padding-top: 0.35em; }
+.op-foot .op-v { padding: 0.08em 0; }
+.op-foot-page { position: absolute; }

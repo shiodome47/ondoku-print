@@ -22,6 +22,14 @@ export type Layout = {
   title: boolean
   /** 紙の下に「1 / 3」 */
   pageNumbers: boolean
+  /** 語彙・チャンクを載せるところ。off: 載せない・end: 最後にまとめて・page: 各ページの下（そのページで初めて出たもの） */
+  vocabPlace: 'off' | 'end' | 'page'
+  /** 語彙の文字の大きさ（pt） */
+  vocabSize: number
+  /** 本文の、語彙に入れた語に下線 */
+  underline: boolean
+  /** 最後にまとめるとき、新しい紙から始める */
+  vocabNewPage: boolean
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -36,6 +44,10 @@ export const DEFAULT_LAYOUT: Layout = {
   speakerMark: true,
   title: true,
   pageNumbers: true,
+  vocabPlace: 'page',
+  vocabSize: 11,
+  underline: true,
+  vocabNewPage: true,
 }
 
 export const LIMITS = {
@@ -43,6 +55,7 @@ export const LIMITS = {
   lineHeight: { min: 1.1, max: 3.5, step: 0.1 },
   gap: { min: 0, max: 3, step: 0.1 },
   margin: { min: 5, max: 35, step: 1 },
+  vocabSize: { min: 7, max: 28, step: 1 },
 } as const
 
 const clamp = (v: unknown, k: keyof typeof LIMITS, d: number) => {
@@ -67,5 +80,9 @@ export function readLayout(v: unknown): Layout {
     speakerMark: bool(o.speakerMark, d.speakerMark),
     title: bool(o.title, d.title),
     pageNumbers: bool(o.pageNumbers, d.pageNumbers),
+    vocabPlace: o.vocabPlace === 'off' || o.vocabPlace === 'end' ? o.vocabPlace : 'page',
+    vocabSize: clamp(o.vocabSize, 'vocabSize', d.vocabSize),
+    underline: bool(o.underline, d.underline),
+    vocabNewPage: bool(o.vocabNewPage, d.vocabNewPage),
   }
 }

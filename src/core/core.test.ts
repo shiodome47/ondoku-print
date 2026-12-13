@@ -3,6 +3,7 @@ import { readLayout, DEFAULT_LAYOUT } from './layout'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
 import { readSaved, titleOf } from './store'
+import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
 
 const LINGQ = `Part four, directions.
 
@@ -108,12 +109,79 @@ describe('readLayout・readSaved', () => {
 
   it('こわれたスクリプトは落とし、選んでいたものが無ければ 1 つ目を選ぶ', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x' }, { text: 'no id' }, null], currentId: 'zzz' })
-    expect(s.scripts).toEqual([{ id: 'a', title: '', text: 'x', updatedAt: 0 }])
+    expect(s.scripts).toEqual([{ id: 'a', title: '', text: 'x', vocab: '', updatedAt: 0 }])
     expect(s.currentId).toBe('a')
   })
 
   it('題名が無ければ、1 行目から作る', () => {
-    expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', updatedAt: 0 })).toBe('Attention all businesses.')
-    expect(titleOf({ id: 'a', title: '  ', text: '', updatedAt: 0 })).toBe('（題名なし）')
+    expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', vocab: '', updatedAt: 0 })).toBe('Attention all businesses.')
+    expect(titleOf({ id: 'a', title: '  ', text: '', vocab: '', updatedAt: 0 })).toBe('（題名なし）')
+  })
+})
+
+
+describe('parseVocab', () => {
+  it('「語 = 意味」・タブ・：・意味なし', () => {
+    expect(parseVocab('stop by = 立ち寄る\nheighten\t高める\n\nvisibility：目立つこと\n  durable  \nallow ~ to : ～が…できるようにする')).toEqual([
+      { term: 'stop by', meaning: '立ち寄る' },
+      { term: 'heighten', meaning: '高める' },
+      { term: 'visibility', meaning: '目立つこと' },
+      { term: 'durable', meaning: '' },
+      { term: 'allow ~ to', meaning: '～が…できるようにする' },
+    ])
+  })
+})
+
+describe('termRegex・findHits', () => {
+  const hit = (term: string, text: string) => text.match(termRegex(term)!)?.[0] ?? null
+  it('形が変わったものも合う', () => {
+    expect(hit('stop by', 'She stopped by the office.')).toBe('stopped by')
+    expect(hit('stop by', 'He is stopping by later.')).toBe('stopping by')
+    expect(hit('make', 'They are making a plan.')).toBe('making')
+    expect(hit('study', 'He studied hard.')).toBe('studied')
+    expect(hit('promote', 'It promotes your business.')).toBe('promotes')
+    expect(hit('Heighten', 'We will heighten it.')).toBe('heighten')
+  })
+  it('ほかの語の一部には合わない', () => {
+    expect(hit('car', 'The cart is here.')).toBeNull()
+    expect(hit('wrap', 'car wraps')).toBe('wraps')
+    expect(hit('stop', 'nonstop')).toBeNull()
+  })
+  it('~ は間に入る語', () => {
+    expect(hit('let ~ know', 'Please let me know soon.')).toBe('let me know')
+    expect(hit('allow ~ to', 'This allows the team to grow.')).toBe('allows the team to')
+    expect(hit('let ~ know', 'let know')).toBeNull()
+  })
+  it('重なるときは、長いほうを使う', () => {
+    const items = parseVocab('car\ncar wrap\nwrap')
+    const h = findHits('Our car wraps are large. A car.', items)
+    expect(h.map((x) => [items[x.item].term, x.start, x.end])).toEqual([
+      ['car wrap', 4, 13],
+      ['car', 27, 30],
+    ])
+  })
+  it('はじめて出てくる文の番号', () => {
+    const items = parseVocab('wrap\ndurable\nnothing')
+    expect(firstAppearance(['Hello.', 'Car wraps.', 'Durable wraps.'], items)).toEqual([1, 2, null])
+  })
+})
+
+describe('paginate（紙の下の欄）', () => {
+  it('欄の高さも入れて、入らなければ次の紙へ', () => {
+    const p = paginate(
+      [
+        { height: 40, gapBefore: 0 },
+        { height: 40, gapBefore: 0, footer: 10 },
+        { height: 10, gapBefore: 0 },
+      ],
+      100,
+      5,
+    )
+    // 40 + 40 + 欄(5+10) = 95。次の 10 は入らない
+    expect(p.map((x) => x.items)).toEqual([[0, 1], [2]])
+  })
+  it('新しい紙から始める', () => {
+    const p = paginate([{ height: 10, gapBefore: 0 }, { height: 10, gapBefore: 0, breakBefore: true }], 100)
+    expect(p.map((x) => x.items)).toEqual([[0], [1]])
   })
 })

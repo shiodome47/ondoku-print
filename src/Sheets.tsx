@@ -1,9 +1,10 @@
 // A4 の紙の見本。画面で高さを測って、紙に分ける。印刷では、この紙がそのまま出る
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Block } from './core/parse'
 import type { Layout } from './core/layout'
 import { paginate, type Measured, type Page } from './core/paginate'
+import { findHits, firstAppearance, type VocabItem } from './core/vocab'
 
 const PAGE_W = 210
 const PAGE_H = 297
@@ -16,25 +17,60 @@ export const FONTS: Record<Layout['font'], string> = {
   ud: '"BIZ UDPGothic", "BIZ UDゴシック", Verdana, "Segoe UI", "Hiragino Sans", sans-serif',
 }
 
+/** 紙に並べるもの */
+type Item =
+  | { kind: 'title' }
+  | { kind: 'block'; b: Block; bi: number }
+  | { kind: 'vhead' }
+  | { kind: 'ventry'; vi: number }
+
 type Props = {
   blocks: Block[]
   title: string
+  vocab: VocabItem[]
   layout: Layout
   /** 紙が何枚になったか */
   onPages?: (pages: Page[]) => void
 }
 
-export function Sheets({ blocks, title, layout: L, onPages }: Props) {
+export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
   const ruler = useRef<HTMLDivElement>(null)
+  const footRuler = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [pages, setPages] = useState<Page[]>([{ items: [], overflow: false }])
   const [gaps, setGaps] = useState<number[]>([])
   const [zoom, setZoom] = useState(1)
   const [fontsReady, setFontsReady] = useState(0)
 
+  const useVocab = L.vocabPlace !== 'off' && vocab.length > 0
+  const first = useMemo(() => (useVocab ? firstAppearance(blocks.map((b) => b.text), vocab) : []), [blocks, vocab, useVocab])
+  // 載せる順: 出てきた順（出てこないものは最後）
+  const order = useMemo(() => {
+    const idx = vocab.map((_, i) => i)
+    return idx.sort((a, b) => (first[a] ?? Infinity) - (first[b] ?? Infinity) || a - b)
+  }, [vocab, first])
+  // かたまりごとの、そこで初めて出てくる語
+  const firstIn = useMemo(() => {
+    const m = new Map<number, number[]>()
+    for (const vi of order) {
+      const bi = first[vi]
+      if (bi === null || bi === undefined) continue
+      m.set(bi, [...(m.get(bi) ?? []), vi])
+    }
+    return m
+  }, [order, first])
+
   const showTitle = L.title && title.trim() !== ''
-  // 測るもの: 題名（あれば）と、かたまり
-  const items = showTitle ? [null, ...blocks] : blocks
+  const items: Item[] = useMemo(() => {
+    const out: Item[] = []
+    if (showTitle) out.push({ kind: 'title' })
+    blocks.forEach((b, bi) => out.push({ kind: 'block', b, bi }))
+    if (useVocab && L.vocabPlace === 'end') {
+      out.push({ kind: 'vhead' })
+      for (const vi of order) out.push({ kind: 'ventry', vi })
+    }
+    return out
+  }, [blocks, showTitle, useVocab, L.vocabPlace, order])
 
   useEffect(() => {
     let alive = true
@@ -48,20 +84,39 @@ export function Sheets({ blocks, title, layout: L, onPages }: Props) {
     const el = ruler.current
     if (!el) return
     const em = L.fontSize * PT
+    const vem = L.vocabSize * PT
+    // 紙の下の欄: 1 語ずつの高さと、欄そのものの高さ
+    const entryH = new Map<number, number>()
+    let footerBase = 0
+    const fr = footRuler.current
+    if (fr && L.vocabPlace === 'page') {
+      const kids = Array.from(fr.children) as HTMLElement[]
+      let sum = 0
+      kids.forEach((k, i) => {
+        const h = k.getBoundingClientRect().height
+        entryH.set(order[i], h)
+        sum += h
+      })
+      footerBase = fr.getBoundingClientRect().height - sum + 0.6 * em
+    }
     const kids = Array.from(el.children) as HTMLElement[]
     const measured: Measured[] = kids.map((k, i) => {
       const it = items[i]
+      const prev = items[i - 1]
       let gapBefore = L.gap * em
       if (i === 0) gapBefore = 0
-      else if (items[i - 1] === null) gapBefore = Math.max(gapBefore, 0.8 * em) // 題名の下
-      else if (it && it.speaker) gapBefore += 0.7 * em // 話す人が変わるところは、少し広く
-      return { height: k.getBoundingClientRect().height, gapBefore }
+      else if (prev?.kind === 'title') gapBefore = Math.max(gapBefore, 0.8 * em) // 題名の下
+      else if (it.kind === 'block' && it.b.speaker) gapBefore += 0.7 * em // 話す人が変わるところは、少し広く
+      else if (it.kind === 'vhead') gapBefore = 1.5 * em
+      else if (it.kind === 'ventry') gapBefore = prev?.kind === 'vhead' ? 0.5 * vem : 0.25 * vem
+      const footer = it.kind === 'block' ? (firstIn.get(it.bi) ?? []).reduce((s, vi) => s + (entryH.get(vi) ?? 0), 0) : 0
+      return { height: k.getBoundingClientRect().height, gapBefore, footer, breakBefore: it.kind === 'vhead' && L.vocabNewPage }
     })
-    const next = paginate(measured, (PAGE_H - 2 * L.margin) * MM)
+    const next = paginate(measured, (PAGE_H - 2 * L.margin) * MM, footerBase)
     setGaps(measured.map((m) => m.gapBefore))
     setPages(next)
     onPages?.(next)
-  }, [blocks, title, L, fontsReady])
+  }, [items, title, L, fontsReady, firstIn, order, vocab])
 
   // 見本の大きさを、置き場所の幅に合わせる
   useEffect(() => {
@@ -79,18 +134,58 @@ export function Sheets({ blocks, title, layout: L, onPages }: Props) {
     fontSize: `${L.fontSize}pt`,
     lineHeight: L.lineHeight,
   }
+  const vtext = { fontFamily: FONTS[L.font], fontSize: `${L.vocabSize}pt` }
+
+  const marked = (s: string): ReactNode => {
+    if (!useVocab || !L.underline) return s
+    const hits = findHits(s, vocab)
+    if (!hits.length) return s
+    const out: ReactNode[] = []
+    let at = 0
+    hits.forEach((h, k) => {
+      if (h.start > at) out.push(s.slice(at, h.start))
+      out.push(<u key={k} className="op-u">{s.slice(h.start, h.end)}</u>)
+      at = h.end
+    })
+    out.push(s.slice(at))
+    return out
+  }
+
+  const entry = (vi: number, key?: number | string) => (
+    <div key={key} className="op-v">
+      <b>{vocab[vi].term}</b>
+      <span>{vocab[vi].meaning}</span>
+    </div>
+  )
+
   const render = (i: number, key?: number, gap?: number) => {
     const it = items[i]
     const style = gap ? { marginTop: `${gap}px` } : undefined
-    if (it === null) return <h1 key={key} className="op-title" style={style}>{title.trim()}</h1>
-    return (
-      <p key={key} className={L.numbers ? 'op-blk op-has-num' : 'op-blk'} style={style}>
-        {L.numbers && <span className="op-num">{it.n}</span>}
-        {L.speakerMark && it.speaker && <span className="op-mark">» </span>}
-        {it.text}
-      </p>
-    )
+    switch (it.kind) {
+      case 'title':
+        return <h1 key={key} className="op-title" style={style}>{title.trim()}</h1>
+      case 'vhead':
+        return <h2 key={key} className="op-vhead" style={{ ...style, ...vtext }}>語彙・チャンク</h2>
+      case 'ventry':
+        return <div key={key} style={{ ...style, ...vtext }}>{entry(it.vi)}</div>
+      case 'block':
+        return (
+          <p key={key} className={L.numbers ? 'op-blk op-has-num' : 'op-blk'} style={style}>
+            {L.numbers && <span className="op-num">{it.b.n}</span>}
+            {L.speakerMark && it.b.speaker && <span className="op-mark">» </span>}
+            {marked(it.b.text)}
+          </p>
+        )
+    }
   }
+
+  const footOf = (p: Page) =>
+    L.vocabPlace === 'page' && useVocab
+      ? p.items.flatMap((i) => {
+          const it = items[i]
+          return it.kind === 'block' ? (firstIn.get(it.bi) ?? []) : []
+        })
+      : []
 
   return (
     <div className="op-preview" ref={box}>
@@ -98,21 +193,38 @@ export function Sheets({ blocks, title, layout: L, onPages }: Props) {
       <div className="op-ruler" aria-hidden="true" ref={ruler} style={{ ...text, width: `${PAGE_W - 2 * L.margin}mm` }}>
         {items.map((_, i) => render(i, i))}
       </div>
+      {L.vocabPlace === 'page' && useVocab && (
+        <div className="op-ruler" aria-hidden="true" style={{ width: `${PAGE_W - 2 * L.margin}mm` }}>
+          <div className="op-foot" ref={footRuler} style={vtext}>
+            {order.map((vi) => entry(vi, vi))}
+          </div>
+        </div>
+      )}
 
       <div className="op-sheets" style={{ zoom }}>
-        {pages.map((p, pi) => (
-          <section key={pi} className="op-sheet" style={{ padding: `${L.margin}mm` }} aria-label={`${pi + 1} 枚目`}>
-            <div className="op-body" style={text}>
-              {p.items.map((i, k) => render(i, i, k === 0 ? 0 : gaps[i]))}
-            </div>
-            {p.overflow && <div className="op-over">この紙に入りきらない段落があります。文字を小さくするか、「1 文ずつ」にしてください（この印は印刷されません）</div>}
-            {L.pageNumbers && pages.length > 1 && (
-              <div className="op-pageno" style={{ bottom: `${Math.max(4, L.margin / 2 - 2)}mm` }}>
-                {pi + 1} / {pages.length}
+        {pages.map((p, pi) => {
+          const foot = footOf(p)
+          return (
+            <section key={pi} className="op-sheet" style={{ padding: `${L.margin}mm` }} aria-label={`${pi + 1} 枚目`}>
+              <div className="op-body" style={text}>
+                {p.items.map((i, k) => (
+                  <Fragment key={i}>{render(i, undefined, k === 0 ? 0 : gaps[i])}</Fragment>
+                ))}
               </div>
-            )}
-          </section>
-        ))}
+              {foot.length > 0 && (
+                <div className="op-foot op-foot-page" style={{ ...vtext, left: `${L.margin}mm`, right: `${L.margin}mm`, bottom: `${L.margin}mm` }}>
+                  {foot.map((vi) => entry(vi, vi))}
+                </div>
+              )}
+              {p.overflow && <div className="op-over">この紙に入りきらないものがあります。文字を小さくするか、「1 文ずつ」にしてください（この印は印刷されません）</div>}
+              {L.pageNumbers && pages.length > 1 && (
+                <div className="op-pageno" style={{ bottom: `${Math.max(4, L.margin / 2 - 2)}mm` }}>
+                  {pi + 1} / {pages.length}
+                </div>
+              )}
+            </section>
+          )
+        })}
       </div>
     </div>
   )
