@@ -1,0 +1,10 @@
+# Cloudflare Workers で、ビルドしたアプリ（dist）を配る設定。プログラムは無く、ファイルを配るだけ
+name = "ondoku-print"
+compatibility_date = "2026-12-01"
+
+# 独自ドメイン（初回のデプロイで DNS と証明書が自動で作られる）
+routes = [{ pattern = "ondoku.shiodome47.com", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"

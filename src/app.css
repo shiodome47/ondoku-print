@@ -1,0 +1,109 @@
+:root {
+  --bg: #f4f3ef;
+  --panel: #ffffff;
+  --text: #1f1d1a;
+  --muted: #6b6760;
+  --border: #dedad2;
+  --accent: #0d9488;
+  --danger: #b91c1c;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+.op-primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; padding: 7px 20px; }
+.op-danger { color: var(--danger); }
+.op-link { border: none; background: none; color: var(--accent); padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+
+.op-app { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; min-height: 100vh; }
+.op-panel { background: var(--panel); border-right: 1px solid var(--border); padding: 18px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+.op-head h1 { font-size: 20px; margin: 0; }
+.op-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.op-group { margin-top: 18px; display: grid; gap: 12px; }
+.op-group h2 { font-size: 15px; margin: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.op-row { display: flex; gap: 6px; }
+.op-row select { flex: 1; min-width: 0; }
+select, input:not([type]), textarea {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: #fff;
+  width: 100%;
+}
+textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; }
+.op-field { display: grid; gap: 4px; }
+.op-field > span { font-size: 13px; color: var(--muted); }
+.op-muted { color: var(--muted); margin: 0; }
+
+.op-slider { display: grid; gap: 2px; }
+.op-slider-head { display: flex; justify-content: space-between; font-size: 14px; }
+.op-slider-head b { font-variant-numeric: tabular-nums; }
+.op-slider-row { display: flex; gap: 6px; align-items: center; }
+.op-slider-row input { flex: 1; accent-color: var(--accent); }
+.op-slider-row button { padding: 0; width: 32px; height: 32px; font-size: 18px; line-height: 1; }
+.op-slider small { color: var(--muted); font-size: 12px; }
+.op-choice { border: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.op-choice legend { font-size: 14px; margin-bottom: 2px; padding: 0; }
+.op-opt { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.op-opt input { accent-color: var(--accent); }
+
+.op-main { padding: 16px 20px 40px; min-width: 0; }
+.op-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.op-warn { color: var(--danger); font-weight: 700; }
+.op-tip { color: var(--muted); font-size: 13px; margin: 6px 0 12px; }
+
+/* 紙の見本 */
+.op-preview { position: relative; }
+.op-ruler { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+.op-sheets { display: grid; gap: 16px; justify-content: center; }
+.op-sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15), 0 6px 20px rgb(0 0 0 / 0.08);
+  overflow: hidden;
+}
+.op-body { color: #000; }
+.op-blk, .op-title { margin: 0; overflow-wrap: break-word; }
+.op-title { font-size: 1.15em; font-weight: 700; line-height: 1.4; }
+.op-has-num { position: relative; padding-left: 2.2em; }
+.op-num { position: absolute; left: 0; width: 1.8em; text-align: right; font-size: 0.62em; color: #777; line-height: inherit; top: 0.25em; }
+.op-mark { color: #666; }
+.op-pageno { position: absolute; left: 0; right: 0; text-align: center; font: 10pt/1 system-ui, sans-serif; color: #666; }
+.op-over { position: absolute; left: 0; right: 0; bottom: 0; background: #fee2e2; color: var(--danger); font-size: 12px; padding: 4px 8px; text-align: center; }
+
+@media (max-width: 800px) {
+  .op-app { grid-template-columns: 1fr; }
+  .op-panel { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--border); }
+  .op-main { padding: 12px; }
+}
+
+/* 印刷: 紙だけを出す */
+@page { size: A4; margin: 0; }
+@media print {
+  html, body { background: #fff; }
+  .op-app { display: block; min-height: 0; }
+  .op-panel, .op-toolbar, .op-tip, .op-over { display: none !important; }
+  .op-main { padding: 0; }
+  .op-sheets { zoom: 1 !important; display: block; }
+  .op-sheet { box-shadow: none; break-after: page; page-break-after: always; }
+  .op-sheet:last-child { break-after: auto; page-break-after: auto; }
+}
