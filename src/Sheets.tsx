@@ -155,7 +155,7 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
       const blank = blanks.find((b) => a >= b.start && z <= b.end)
       if (blank) {
         out.push(
-          <span key={k} className={a >= blank.start + blank.keep ? 'op-blank op-hide' : 'op-blank'}>
+          <span key={k} className={a >= blank.start + blank.keep ? (L.blankFaint ? 'op-blank op-faint' : 'op-blank op-hide') : 'op-blank'}>
             {piece}
           </span>,
         )
