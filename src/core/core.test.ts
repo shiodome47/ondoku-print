@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readLayout, DEFAULT_LAYOUT } from './layout'
+import { blankRanges, countWords } from './blank'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
 import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
@@ -219,5 +220,42 @@ describe('merge・removeScript・payload', () => {
     const p = toPayload(base([sc('a', 1)], [{ id: 'z', at: 3 }]))
     expect(readPayload(JSON.parse(JSON.stringify(p)))).toEqual(p)
     expect(readPayload({ app: 'dandori', scripts: [] })).toBeNull()
+  })
+})
+
+describe('穴埋め', () => {
+  const T = "Raptech Innovations will heighten your business's visibility with our car wraps at 9:00."
+  const words = (r: { start: number; end: number }[]) => r.map((b) => T.slice(b.start, b.end))
+
+  it('0 は空けない・全部は全部の語', () => {
+    expect(blankRanges(T, 0, 0, 1, false)).toEqual([])
+    expect(words(blankRanges(T, 0, 100, 1, false))).toEqual(["Raptech", "Innovations", "will", "heighten", "your", "business's", "visibility", "with", "our", "car", "wraps", "at", "9:00"])
+    expect(countWords(T)).toBe(13)
+  })
+
+  it('割合を上げても、前に空けた語は空いたまま。いつも同じところが空く', () => {
+    const a = words(blankRanges(T, 3, 30, 7, false))
+    const b = words(blankRanges(T, 3, 70, 7, false))
+    expect(a.every((w) => b.includes(w))).toBe(true)
+    expect(b.length).toBeGreaterThanOrEqual(a.length)
+    expect(blankRanges(T, 3, 50, 7, false)).toEqual(blankRanges(T, 3, 50, 7, false))
+  })
+
+  it('並びを変えると、空くところが変わる。だいたい割合のとおり', () => {
+    const long = Array.from({ length: 400 }, (_, i) => `w${i}`).join(' ')
+    const n = blankRanges(long, 0, 50, 1, false).length
+    expect(n).toBeGreaterThan(150)
+    expect(n).toBeLessThan(250)
+    expect(blankRanges(long, 0, 50, 2, false)).not.toEqual(blankRanges(long, 0, 50, 1, false))
+  })
+
+  it('頭の文字を残す（1 文字の語は残さない）', () => {
+    const r = blankRanges('I can go.', 0, 100, 1, true)
+    expect(r.map((b) => b.keep)).toEqual([0, 1, 1])
+  })
+
+  it('保存した設定を読む', () => {
+    expect(readLayout({ blank: 250, blankHint: true, blankSeed: 4 })).toMatchObject({ blank: 100, blankHint: true, blankSeed: 4 })
+    expect(readLayout({ blank: 'x', blankSeed: 1.5 })).toMatchObject({ blank: 0, blankHint: false, blankSeed: 1 })
   })
 })

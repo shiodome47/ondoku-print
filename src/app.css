@@ -181,3 +181,18 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
   background: #fff8e1;
   font-size: 13px;
 }
+
+/* 穴埋め: 文字を見えなくして、下に線（幅は、もとの語と同じ） */
+.op-blank { text-decoration: underline; text-decoration-color: #000; text-decoration-thickness: 0.07em; text-underline-offset: 0.22em; }
+.op-hide { color: transparent; }
+.op-title-note { margin-left: 0.8em; font-size: 0.6em; font-weight: 400; color: #555; }
+.op-blankbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; }
+.op-blankbar .op-seg { display: inline-flex; }
+.op-blankbar .op-seg button { border-radius: 0; margin-left: -1px; padding: 4px 10px; }
+.op-blankbar .op-seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.op-blankbar .op-seg button:last-child { border-radius: 0 8px 8px 0; }
+.op-blankbar .op-seg button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.op-blankbar label { display: inline-flex; align-items: center; gap: 4px; }
+@media print {
+  .op-blankbar { display: none !important; }
+}
