@@ -4,6 +4,7 @@ import { blankRanges, countWords } from './blank'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
 import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
+import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle } from './library'
 import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
 
 const LINGQ = `Part four, directions.
@@ -135,7 +136,7 @@ describe('readLayout・readSaved', () => {
 
   it('こわれたスクリプトは落とし、選んでいたものが無ければ 1 つ目を選ぶ', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x' }, { text: 'no id' }, null], currentId: 'zzz' })
-    expect(s.scripts).toEqual([{ id: 'a', title: '', text: 'x', vocab: '', updatedAt: 0 }])
+    expect(s.scripts).toEqual([{ id: 'a', title: '', text: 'x', vocab: '', folder: '', updatedAt: 0 }])
     expect(s.currentId).toBe('a')
   })
 
@@ -145,8 +146,8 @@ describe('readLayout・readSaved', () => {
   })
 
   it('題名が無ければ、1 行目から作る', () => {
-    expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', vocab: '', updatedAt: 0 })).toBe('Attention all businesses.')
-    expect(titleOf({ id: 'a', title: '  ', text: '', vocab: '', updatedAt: 0 })).toBe('（題名なし）')
+    expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', vocab: '', folder: '', updatedAt: 0 })).toBe('Attention all businesses.')
+    expect(titleOf({ id: 'a', title: '  ', text: '', vocab: '', folder: '', updatedAt: 0 })).toBe('（題名なし）')
   })
 })
 
@@ -218,7 +219,7 @@ describe('paginate（紙の下の欄）', () => {
 })
 
 describe('merge・removeScript・payload', () => {
-  const sc = (id: string, at: number, text = id): Script => ({ id, title: '', text, vocab: '', updatedAt: at })
+  const sc = (id: string, at: number, text = id): Script => ({ id, title: '', text, vocab: '', folder: '', updatedAt: at })
   const base = (scripts: Script[], deleted: Deleted[] = [], layoutAt = 0): Saved => ({ scripts, deleted, currentId: scripts[0]?.id ?? null, layout: DEFAULT_LAYOUT, layoutAt })
 
   it('片方にしか無いものは残し、同じものは新しいほう', () => {
@@ -282,5 +283,55 @@ describe('穴埋め', () => {
   it('保存した設定を読む', () => {
     expect(readLayout({ blank: 250, blankHint: true, blankSeed: 4, blankFaint: true })).toMatchObject({ blank: 100, blankHint: true, blankSeed: 4, blankFaint: true })
     expect(readLayout({ blank: 'x', blankSeed: 1.5 })).toMatchObject({ blank: 0, blankHint: false, blankSeed: 1, blankFaint: false })
+  })
+})
+
+describe('一覧（フォルダ）', () => {
+  const S = (id: string, title: string, folder = '', updatedAt = 0, text = ''): Script => ({ id, title, text, vocab: '', folder, updatedAt })
+  const all = [
+    S('a', 'ALL IN ONE 51–100', 'ALL IN ONE', 5),
+    S('b', 'ALL IN ONE 1–50', 'ALL IN ONE', 1),
+    S('c', 'TOEIC P4 Q74–76 話', 'TOEIC P4', 2, 'Good morning everyone'),
+    S('d', 'TOEIC P4 Q71–73 広告', 'TOEIC P4', 3),
+    S('e', 'ためしの文', '', 9),
+  ]
+
+  it('フォルダごと・数の順にまとめる。フォルダなしは最後', () => {
+    const g = groupScripts(all)
+    expect(g.map((f) => [f.name, f.scripts.map((s) => s.id)])).toEqual([
+      ['ALL IN ONE', ['b', 'a']],
+      ['TOEIC P4', ['d', 'c']],
+      ['', ['e']],
+    ])
+    expect(groupScripts(all, '', 'recent')[0].scripts.map((s) => s.id)).toEqual(['a', 'b'])
+  })
+
+  it('一覧の題名は、フォルダの名前を省く', () => {
+    expect(shortTitle(all[3])).toBe('Q71–73 広告')
+    expect(shortTitle(S('x', 'ALL IN ONE', 'ALL IN ONE'))).toBe('ALL IN ONE')
+    expect(shortTitle(S('x', 'Other', 'ALL IN ONE'))).toBe('Other')
+  })
+
+  it('さがす: 題名・フォルダ・本文。言葉は全部合うものだけ', () => {
+    expect(groupScripts(all, 'good morning').flatMap((f) => f.scripts.map((s) => s.id))).toEqual(['c'])
+    expect(groupScripts(all, 'all 51').flatMap((f) => f.scripts.map((s) => s.id))).toEqual(['a'])
+    expect(folderNames(all)).toEqual(['ALL IN ONE', 'TOEIC P4'])
+  })
+
+  it('まとめて移す・名前を変える・消す', () => {
+    const saved: Saved = { scripts: all, deleted: [], currentId: 'e', layout: DEFAULT_LAYOUT, layoutAt: 0 }
+    const moved = moveToFolder(saved, ['e', 'b'], '  練習  ', 100)
+    expect(moved.scripts.filter((s) => s.folder === '練習').map((s) => [s.id, s.updatedAt])).toEqual([['b', 100], ['e', 100]])
+    const renamed = renameFolder(saved, 'TOEIC P4', 'Part 4', 200)
+    expect(renamed.scripts.filter((s) => s.folder === 'Part 4').map((s) => s.id)).toEqual(['c', 'd'])
+    const gone = removeScripts(saved, ['a', 'e'], 300)
+    expect(gone.scripts.map((s) => s.id)).toEqual(['b', 'c', 'd'])
+    expect(gone.deleted.map((d) => d.id)).toEqual(['a', 'e'])
+    expect(gone.currentId).toBe('b')
+  })
+
+  it('フォルダを読む（無ければ空）', () => {
+    const s = readSaved({ scripts: [{ id: 'a', text: 'x', folder: '  A   B ' }, { id: 'b', text: 'y' }] })
+    expect(s.scripts.map((x) => x.folder)).toEqual(['A B', ''])
   })
 })
