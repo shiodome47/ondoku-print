@@ -1,0 +1,382 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DEFAULT_LAYOUT, LIMITS, type Layout } from './core/layout'
+import { parseScript } from './core/parse'
+import type { Page } from './core/paginate'
+import { readSaved, removeScript, samePayload, titleOf, type Saved, type Script } from './core/store'
+import { firstAppearance, parseVocab, type VocabItem } from './core/vocab'
+import { DataPanel, JoinDialog } from './DataPanel'
+import { loadDict } from './dict'
+import { meaningOf, type DictIndex } from './packages/eiwa'
+import { Sheets } from './Sheets'
+import { initSync, markDirty, takeJoinKey, useSync } from './sync'
+
+const KEY = 'ondoku-print:v1'
+
+const SAMPLE_VOCAB = `community garden = 地域の菜園
+plant
+take a pair of ~ = ～を 1 組とる
+move ~ outside = ～を外に出す`
+
+const SAMPLE = `» Good morning, everyone, and welcome to the community garden.
+Today we are going to plant tomatoes and beans.
+Please take a pair of gloves from the box by the gate.
+» Excuse me, where should we put the seeds?
+» Put them in the small pots on the long table.
+We will move them outside next week, when the weather is warmer.`
+
+function load(): Saved {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return readSaved(JSON.parse(raw))
+  } catch {
+    // 読めなければ、はじめから
+  }
+  const first: Script = { id: newId(), title: 'ためしの文', text: SAMPLE, vocab: SAMPLE_VOCAB, updatedAt: Date.now() }
+  return { scripts: [first], deleted: [], currentId: first.id, layout: DEFAULT_LAYOUT, layoutAt: 0 }
+}
+
+/** 残す。できなかったら false（容量がいっぱい、など） */
+function store(s: Saved): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s))
+    return true
+  } catch {
+    return false
+  }
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+}
+
+export function App() {
+  const [saved, setSaved] = useState<Saved>(load)
+  const [pages, setPages] = useState<Page[]>([])
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [panel, setPanel] = useState(false)
+  const [message, setMessage] = useState('')
+  const [joinKey, setJoinKey] = useState(takeJoinKey) // 端末追加の URL で開いたとき（参加するかを、画面で確かめる）
+  const sync = useSync()
+  const timer = useRef(0)
+  const { scripts, layout: L } = saved
+  const cur = scripts.find((s) => s.id === saved.currentId) ?? null
+
+  // いちばん新しい中身（同期が読む）と、同期に知らせなくてよい中身（開いたとき・同期やほかのタブから受け取ったもの）
+  const latest = useRef(saved)
+  const quiet = useRef(saved)
+  latest.current = saved
+  const receive = useCallback((next: Saved) => {
+    latest.current = next
+    quiet.current = next
+    setSaved(next)
+  }, [])
+
+  // 残す（少し待ってから。打つたびに書かない）。中身が変わっていれば、同期に知らせる
+  useEffect(() => {
+    if (!samePayload(quiet.current, saved)) markDirty()
+    quiet.current = saved
+    const t = setTimeout(() => setSaveFailed(!store(saved)), 300)
+    return () => clearTimeout(t)
+  }, [saved])
+
+  useEffect(() => initSync({ get: () => latest.current, receive }), [receive])
+
+  // 開いているタブで、端末追加の URL を開いたとき（# のあとだけが変わり、読み込み直さない）
+  useEffect(() => {
+    const on = () => {
+      const k = takeJoinKey()
+      if (k) setJoinKey(k)
+    }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+
+  // ほかのタブで直したら、こちらにも映す
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== KEY || !e.newValue) return
+      try {
+        const next = readSaved(JSON.parse(e.newValue))
+        receive({ ...next, currentId: next.scripts.some((s) => s.id === latest.current.currentId) ? latest.current.currentId : next.currentId })
+      } catch {
+        // 読めなければ、そのまま
+      }
+    }
+    window.addEventListener('storage', on)
+    return () => window.removeEventListener('storage', on)
+  }, [receive])
+
+  const toast = useCallback((m: string) => {
+    setMessage(m)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setMessage(''), 3000)
+  }, [])
+
+  const setLayout = (patch: Partial<Layout>) => setSaved((s) => ({ ...s, layout: { ...s.layout, ...patch }, layoutAt: Date.now() }))
+  const setScript = (patch: Partial<Script>) =>
+    setSaved((s) => ({ ...s, scripts: s.scripts.map((x) => (x.id === s.currentId ? { ...x, ...patch, updatedAt: Date.now() } : x)) }))
+  const addScript = () => {
+    const s: Script = { id: newId(), title: '', text: '', vocab: '', updatedAt: Date.now() }
+    setSaved((v) => ({ ...v, scripts: [s, ...v.scripts], currentId: s.id }))
+  }
+  const deleteScript = () => {
+    if (!cur) return
+    if (!confirm(`「${titleOf(cur)}」を消しますか？（同期しているときは、ほかの端末からも消えます）`)) return
+    setSaved((v) => removeScript(v, cur.id, Date.now()))
+  }
+
+  const blocks = useMemo(() => parseScript(cur?.text ?? '', { mode: L.mode, split: L.split }), [cur?.text, L.mode, L.split])
+  const written = useMemo(() => parseVocab(cur?.vocab ?? ''), [cur?.vocab])
+  // 意味を書いていない語は、辞書の意味を載せる（辞書は、要るときだけ読む）
+  const [dict, setDict] = useState<DictIndex | 'loading' | 'error' | null>(null)
+  const needDict = written.some((v) => !v.meaning)
+  const wantDict = L.vocabPlace !== 'off' && L.autoMeaning && needDict
+  const fetchDict = useCallback(() => {
+    setDict((d) => (d && d !== 'error' ? d : 'loading'))
+    return loadDict().then(
+      (idx) => {
+        setDict(idx)
+        return idx
+      },
+      () => {
+        setDict('error')
+        return null
+      },
+    )
+  }, [])
+  useEffect(() => {
+    if (wantDict && dict === null) void fetchDict()
+  }, [wantDict, dict, fetchDict])
+  const vocab: VocabItem[] = useMemo(
+    () => (wantDict && dict instanceof Map ? written.map((v) => (v.meaning ? v : { ...v, meaning: meaningOf(dict, v.term) })) : written),
+    [written, wantDict, dict],
+  )
+  // 辞書の意味を、語彙の欄に書き入れる（あとで自分で短くできるように）
+  const fillMeanings = async () => {
+    if (!cur) return
+    const idx = dict instanceof Map ? dict : await fetchDict()
+    if (!idx) return toast('辞書を読めませんでした。電波のあるところで、もう一度ためしてください')
+    let n = 0
+    const lines = cur.vocab.split('\n').map((line) => {
+      const [item] = parseVocab(line)
+      if (!item || item.meaning) return line
+      const m = meaningOf(idx, item.term)
+      if (!m) return line
+      n++
+      return `${item.term} = ${m}`
+    })
+    setScript({ vocab: lines.join('\n') })
+    toast(n ? `${n} 語の意味を、辞書から入れました` : '辞書に見つかる語がありませんでした（意味が空の語だけ入れます）')
+  }
+  const noMeaning = wantDict && dict instanceof Map ? vocab.filter((v) => !v.meaning).map((v) => v.term) : []
+  const missing = useMemo(() => {
+    const f = firstAppearance(blocks.map((b) => b.text), written)
+    return written.filter((_, i) => f[i] === null).map((v) => v.term)
+  }, [blocks, written])
+  const scriptBox = useRef<HTMLTextAreaElement>(null)
+  // 本文で選んだところを、語彙の欄の最後に足す
+  const addSelection = () => {
+    const el = scriptBox.current
+    if (!el || !cur) return
+    const sel = el.value.slice(el.selectionStart, el.selectionEnd).replace(/^(?:»|≫|>>)\s*/, '').replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (!sel) {
+      alert('先に、スクリプトの欄で語やチャンクを選んでください（ドラッグで選ぶ）')
+      return
+    }
+    const v = cur.vocab.replace(/\s+$/, '')
+    setScript({ vocab: (v ? v + '\n' : '') + sel + ' = ' })
+  }
+
+  const sorted = [...scripts].sort((a, b) => b.updatedAt - a.updatedAt)
+  const overflow = pages.some((p) => p.overflow)
+
+  return (
+    <div className="op-app">
+      <aside className="op-panel">
+        <header className="op-head">
+          <div className="op-head-row">
+            <h1>音読プリント</h1>
+            <button type="button" onClick={() => setPanel(true)}>
+              書き出し・同期
+              {sync.on && <span className="op-dot" data-state={sync.status?.state ?? 'syncing'} aria-label="同期しています" />}
+            </button>
+          </div>
+          <p>音読用のスクリプトを、好きな文字の大きさで A4 に印刷します。</p>
+          {saveFailed && <p className="op-warn-text">この端末に保存できませんでした。「書き出し・同期」から、控えをファイルに書き出してください。</p>}
+        </header>
+
+        <section className="op-group">
+          <div className="op-row">
+            <select
+              aria-label="スクリプトを選ぶ"
+              value={cur?.id ?? ''}
+              onChange={(e) => setSaved((s) => ({ ...s, currentId: e.target.value }))}
+              disabled={!scripts.length}
+            >
+              {!scripts.length && <option value="">（まだありません）</option>}
+              {sorted.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {titleOf(s)}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={addScript}>＋ 新しく</button>
+            <button type="button" className="op-danger" onClick={deleteScript} disabled={!cur}>消す</button>
+          </div>
+
+          {cur ? (
+            <>
+              <label className="op-field">
+                <span>題名</span>
+                <input value={cur.title} placeholder="例: TOEIC 公式問題集 13 Test 1 Part 4" onChange={(e) => setScript({ title: e.target.value })} />
+              </label>
+              <label className="op-field">
+                <span>スクリプト（LingQ などからコピーして、そのまま貼る。行の頭の » は、話す人が変わる印）</span>
+                <textarea ref={scriptBox} value={cur.text} rows={12} spellCheck={false} onChange={(e) => setScript({ text: e.target.value })} placeholder="ここに英文を貼る" />
+              </label>
+              <div className="op-field">
+                <span className="op-field-head">
+                  語彙・チャンク
+                  <span className="op-field-btns">
+                    <button type="button" onClick={addSelection}>本文で選んだところを足す</button>
+                    <button type="button" onClick={() => void fillMeanings()} disabled={!needDict || dict === 'loading'}>
+                      {dict === 'loading' ? '辞書を読んでいます…' : '辞書の意味を書き入れる'}
+                    </button>
+                  </span>
+                </span>
+                <textarea
+                  aria-label="語彙・チャンク"
+                  value={cur.vocab}
+                  rows={6}
+                  spellCheck={false}
+                  onChange={(e) => setScript({ vocab: e.target.value })}
+                  placeholder={'1 行に 1 つ。例:\nstop by = 立ち寄る\nheighten = 高める\nlet ~ know = ～に知らせる'}
+                />
+                <small className="op-muted">
+                  「語 = 意味」（タブ・：でもよい。意味は無くてもよい）。形が変わったもの（stopped・stopping）も見つける。<code>~</code> は間に入る語（let ~ know → let me know）。
+                </small>
+                {written.length > 0 && (
+                  <small className={missing.length ? 'op-warn-text' : 'op-muted'}>
+                    本文で見つかった: {written.length - missing.length} / {written.length}
+                    {missing.length > 0 && `（見つからない: ${missing.join('・')}。最後にまとめるときだけ載る）`}
+                  </small>
+                )}
+                {wantDict && dict === 'error' && <small className="op-warn-text">辞書を読めませんでした。意味の空いた語は、意味なしで載ります。</small>}
+                {noMeaning.length > 0 && <small className="op-muted">辞書に無い語（意味なしで載る）: {noMeaning.join('・')}</small>}
+              </div>
+            </>
+          ) : (
+            <p className="op-muted">「＋ 新しく」で、スクリプトを足します。</p>
+          )}
+        </section>
+
+        <section className="op-group">
+          <h2>紙の見え方</h2>
+          <Slider label="文字の大きさ" unit="pt" k="fontSize" value={L.fontSize} onChange={(v) => setLayout({ fontSize: v })} />
+          <Slider label="行の高さ" unit="倍" k="lineHeight" value={L.lineHeight} onChange={(v) => setLayout({ lineHeight: v })} hint="大きくすると、行の間に区切りの線や読み方を書きこめる" />
+          <Slider label="文と文の間" unit="字ぶん" k="gap" value={L.gap} onChange={(v) => setLayout({ gap: v })} />
+          <Slider label="紙のまわりの余白" unit="mm" k="margin" value={L.margin} onChange={(v) => setLayout({ margin: v })} />
+
+          <fieldset className="op-choice">
+            <legend>書体</legend>
+            <Radio name="font" checked={L.font === 'sans'} onChange={() => setLayout({ font: 'sans' })}>ゴシック（Arial など）</Radio>
+            <Radio name="font" checked={L.font === 'serif'} onChange={() => setLayout({ font: 'serif' })}>明朝（Times など）</Radio>
+            <Radio name="font" checked={L.font === 'ud'} onChange={() => setLayout({ font: 'ud' })}>読みやすい（UD・Verdana）</Radio>
+          </fieldset>
+
+          <fieldset className="op-choice">
+            <legend>並べ方</legend>
+            <Radio name="mode" checked={L.mode === 'line'} onChange={() => setLayout({ mode: 'line' })}>1 文ずつ改行</Radio>
+            <Radio name="mode" checked={L.mode === 'paragraph'} onChange={() => setLayout({ mode: 'paragraph' })}>話す人ごとに 1 段落</Radio>
+          </fieldset>
+
+          <fieldset className="op-choice">
+            <legend>そのほか</legend>
+            <Check checked={L.split} onChange={(v) => setLayout({ split: v })}>長い行を、文（. ! ?）ごとに分ける</Check>
+            <Check checked={L.numbers} onChange={(v) => setLayout({ numbers: v })}>文に番号を付ける</Check>
+            <Check checked={L.speakerMark} onChange={(v) => setLayout({ speakerMark: v })}>話す人が変わるところに » を出す</Check>
+            <Check checked={L.title} onChange={(v) => setLayout({ title: v })}>1 枚目の上に題名を出す</Check>
+            <Check checked={L.pageNumbers} onChange={(v) => setLayout({ pageNumbers: v })}>紙の下に番号（1 / 3）</Check>
+          </fieldset>
+          <fieldset className="op-choice">
+            <legend>語彙・チャンクを載せるところ</legend>
+            <Radio name="vplace" checked={L.vocabPlace === 'page'} onChange={() => setLayout({ vocabPlace: 'page' })}>各ページの下（そのページで初めて出たもの）</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'end'} onChange={() => setLayout({ vocabPlace: 'end' })}>最後にまとめて</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'off'} onChange={() => setLayout({ vocabPlace: 'off' })}>載せない</Radio>
+          </fieldset>
+          {L.vocabPlace !== 'off' && (
+            <>
+              <Slider label="語彙の文字の大きさ" unit="pt" k="vocabSize" value={L.vocabSize} onChange={(v) => setLayout({ vocabSize: v })} />
+              <fieldset className="op-choice">
+                <Check checked={L.underline} onChange={(v) => setLayout({ underline: v })}>本文の、語彙に入れた語に下線</Check>
+                <Check checked={L.autoMeaning} onChange={(v) => setLayout({ autoMeaning: v })}>意味を書いていない語は、辞書の意味を載せる</Check>
+                {L.vocabPlace === 'end' && <Check checked={L.vocabNewPage} onChange={(v) => setLayout({ vocabNewPage: v })}>新しい紙から始める</Check>}
+              </fieldset>
+            </>
+          )}
+
+          <button type="button" className="op-link" onClick={() => setSaved((s) => ({ ...s, layout: DEFAULT_LAYOUT }))}>見え方をはじめに戻す</button>
+        </section>
+      </aside>
+
+      <main className="op-main">
+        <div className="op-toolbar">
+          <span>
+            A4 で <b>{pages.length || 1}</b> 枚・{blocks.length} 文{L.mode === 'paragraph' ? '（段落）' : ''}
+            {overflow && <span className="op-warn">　入りきらない段落があります</span>}
+          </span>
+          <button type="button" className="op-primary" onClick={() => window.print()} disabled={!blocks.length}>
+            印刷する
+          </button>
+        </div>
+        <p className="op-tip">印刷の画面では、用紙を <b>A4</b>、倍率を <b>100%（既定）</b>にします。余白は「デフォルト」のままで大丈夫です。</p>
+        <Sheets blocks={blocks} title={cur?.title ?? ''} vocab={vocab} layout={L} onPages={setPages} />
+      </main>
+
+      {panel && <DataPanel saved={saved} replace={setSaved} onClose={() => setPanel(false)} toast={toast} />}
+      {joinKey && <JoinDialog syncKey={joinKey} localCount={scripts.length} onClose={() => setJoinKey(null)} toast={toast} />}
+      <div className="op-toast" role="status" aria-live="polite" data-show={message ? '' : undefined}>
+        {message}
+      </div>
+    </div>
+  )
+}
+
+function Slider(props: { label: string; unit: string; k: keyof typeof LIMITS; value: number; onChange: (v: number) => void; hint?: string }) {
+  const lim = LIMITS[props.k]
+  const digits = lim.step < 1 ? 1 : 0
+  return (
+    <label className="op-slider">
+      <span className="op-slider-head">
+        {props.label}
+        <b>
+          {props.value.toFixed(digits)} {props.unit}
+        </b>
+      </span>
+      <span className="op-slider-row">
+        <button type="button" aria-label={`${props.label}を小さく`} onClick={() => props.onChange(Math.max(lim.min, +(props.value - lim.step).toFixed(1)))}>−</button>
+        <input type="range" min={lim.min} max={lim.max} step={lim.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} />
+        <button type="button" aria-label={`${props.label}を大きく`} onClick={() => props.onChange(Math.min(lim.max, +(props.value + lim.step).toFixed(1)))}>＋</button>
+      </span>
+      {props.hint && <small>{props.hint}</small>}
+    </label>
+  )
+}
+
+function Radio(props: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label className="op-opt">
+      <input type="radio" name={props.name} checked={props.checked} onChange={props.onChange} />
+      {props.children}
+    </label>
+  )
+}
+
+function Check(props: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="op-opt">
+      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+      {props.children}
+    </label>
+  )
+}

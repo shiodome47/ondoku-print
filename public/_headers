@@ -1,0 +1,15 @@
+# 検索エンジンに載せない・ほかのサイトの中に埋め込ませない
+/*
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+
+# ビルドのたびに名前が変わるファイルは、ずっとおぼえておく
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 辞書は大きいので、1 日おぼえておく（新しくしたものは、1 日以内に入れ替わる）
+/dict/*
+  Cache-Control: public, max-age=86400

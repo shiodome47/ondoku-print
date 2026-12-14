@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest'
+import { readLayout, DEFAULT_LAYOUT } from './layout'
+import { paginate } from './paginate'
+import { parseScript, splitSentences } from './parse'
+import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
+import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
+
+const LINGQ = `Part four, directions.
+
+You will hear some talks.
+
+» Attention all businesses.
+
+What if you could promote your business?
+
+Well, you can.
+
+» Number 71.
+
+Who is the advertisement intended for?`
+
+describe('parseScript', () => {
+  it('1 行ずつ。空の行を飛ばし、» を話す人の変わり目にする', () => {
+    const b = parseScript(LINGQ, { mode: 'line', split: false })
+    expect(b.map((x) => x.text)).toEqual([
+      'Part four, directions.',
+      'You will hear some talks.',
+      'Attention all businesses.',
+      'What if you could promote your business?',
+      'Well, you can.',
+      'Number 71.',
+      'Who is the advertisement intended for?',
+    ])
+    expect(b.filter((x) => x.speaker).map((x) => x.n)).toEqual([3, 6])
+  })
+
+  it('段落にまとめる: » から次の » まで', () => {
+    const b = parseScript(LINGQ, { mode: 'paragraph', split: false })
+    expect(b.map((x) => x.text)).toEqual([
+      'Part four, directions. You will hear some talks.',
+      'Attention all businesses. What if you could promote your business? Well, you can.',
+      'Number 71. Who is the advertisement intended for?',
+    ])
+    expect(b.map((x) => x.n)).toEqual([1, 2, 3])
+  })
+
+  it('>> や ≫ も印として読む・余分な空白をまとめる', () => {
+    const b = parseScript('>>  Hello   there.\n≫ Hi.', { mode: 'line', split: false })
+    expect(b).toEqual([
+      { text: 'Hello there.', speaker: true, n: 1 },
+      { text: 'Hi.', speaker: true, n: 2 },
+    ])
+  })
+
+  it('文ごとに分ける（話す人の印は最初の文だけ）', () => {
+    const b = parseScript('» Good morning. Mr. Lee is here. It costs 3.5 dollars! OK?', { mode: 'line', split: true })
+    expect(b.map((x) => x.text)).toEqual(['Good morning.', 'Mr. Lee is here.', 'It costs 3.5 dollars!', 'OK?'])
+    expect(b.map((x) => x.speaker)).toEqual([true, false, false, false])
+  })
+})
+
+describe('splitSentences', () => {
+  it('U.S. や e.g. では切らない・引用符のあとで切る', () => {
+    expect(splitSentences('He moved to the U.S. last year. She said "Yes." Then left.')).toEqual([
+      'He moved to the U.S. last year.',
+      'She said "Yes."',
+      'Then left.',
+    ])
+  })
+})
+
+describe('paginate', () => {
+  it('入らなくなったら次の紙へ。紙のいちばん上では間をとる', () => {
+    const p = paginate(
+      [
+        { height: 40, gapBefore: 10 },
+        { height: 40, gapBefore: 10 },
+        { height: 40, gapBefore: 10 },
+      ],
+      95,
+    )
+    expect(p).toEqual([
+      { items: [0, 1], overflow: false },
+      { items: [2], overflow: false },
+    ])
+  })
+
+  it('1 枚に入らないかたまりは、1 枚に 1 つ置いて、はみ出す印', () => {
+    const p = paginate([{ height: 10, gapBefore: 0 }, { height: 200, gapBefore: 0 }], 100)
+    expect(p).toEqual([
+      { items: [0], overflow: false },
+      { items: [1], overflow: true },
+    ])
+  })
+
+  it('何も無くても、白い紙を 1 枚', () => {
+    expect(paginate([], 100)).toEqual([{ items: [], overflow: false }])
+  })
+})
+
+describe('readLayout・readSaved', () => {
+  it('はみ出した値はおさめ、知らない値ははじめの値に', () => {
+    const l = readLayout({ fontSize: 999, font: 'comic', numbers: 'yes', margin: 20 })
+    expect(l.fontSize).toBe(48)
+    expect(l.font).toBe('sans')
+    expect(l.numbers).toBe(DEFAULT_LAYOUT.numbers)
+    expect(l.margin).toBe(20)
+  })
+
+  it('こわれたスクリプトは落とし、選んでいたものが無ければ 1 つ目を選ぶ', () => {
+    const s = readSaved({ scripts: [{ id: 'a', text: 'x' }, { text: 'no id' }, null], currentId: 'zzz' })
+    expect(s.scripts).toEqual([{ id: 'a', title: '', text: 'x', vocab: '', updatedAt: 0 }])
+    expect(s.currentId).toBe('a')
+  })
+
+  it('題名が無ければ、1 行目から作る', () => {
+    expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', vocab: '', updatedAt: 0 })).toBe('Attention all businesses.')
+    expect(titleOf({ id: 'a', title: '  ', text: '', vocab: '', updatedAt: 0 })).toBe('（題名なし）')
+  })
+})
+
+
+describe('parseVocab', () => {
+  it('「語 = 意味」・タブ・：・意味なし', () => {
+    expect(parseVocab('stop by = 立ち寄る\nheighten\t高める\n\nvisibility：目立つこと\n  durable  \nallow ~ to : ～が…できるようにする')).toEqual([
+      { term: 'stop by', meaning: '立ち寄る' },
+      { term: 'heighten', meaning: '高める' },
+      { term: 'visibility', meaning: '目立つこと' },
+      { term: 'durable', meaning: '' },
+      { term: 'allow ~ to', meaning: '～が…できるようにする' },
+    ])
+  })
+})
+
+describe('termRegex・findHits', () => {
+  const hit = (term: string, text: string) => text.match(termRegex(term)!)?.[0] ?? null
+  it('形が変わったものも合う', () => {
+    expect(hit('stop by', 'She stopped by the office.')).toBe('stopped by')
+    expect(hit('stop by', 'He is stopping by later.')).toBe('stopping by')
+    expect(hit('make', 'They are making a plan.')).toBe('making')
+    expect(hit('study', 'He studied hard.')).toBe('studied')
+    expect(hit('promote', 'It promotes your business.')).toBe('promotes')
+    expect(hit('Heighten', 'We will heighten it.')).toBe('heighten')
+  })
+  it('ほかの語の一部には合わない', () => {
+    expect(hit('car', 'The cart is here.')).toBeNull()
+    expect(hit('wrap', 'car wraps')).toBe('wraps')
+    expect(hit('stop', 'nonstop')).toBeNull()
+  })
+  it('~ は間に入る語', () => {
+    expect(hit('let ~ know', 'Please let me know soon.')).toBe('let me know')
+    expect(hit('allow ~ to', 'This allows the team to grow.')).toBe('allows the team to')
+    expect(hit('let ~ know', 'let know')).toBeNull()
+  })
+  it('重なるときは、長いほうを使う', () => {
+    const items = parseVocab('car\ncar wrap\nwrap')
+    const h = findHits('Our car wraps are large. A car.', items)
+    expect(h.map((x) => [items[x.item].term, x.start, x.end])).toEqual([
+      ['car wrap', 4, 13],
+      ['car', 27, 30],
+    ])
+  })
+  it('はじめて出てくる文の番号', () => {
+    const items = parseVocab('wrap\ndurable\nnothing')
+    expect(firstAppearance(['Hello.', 'Car wraps.', 'Durable wraps.'], items)).toEqual([1, 2, null])
+  })
+})
+
+describe('paginate（紙の下の欄）', () => {
+  it('欄の高さも入れて、入らなければ次の紙へ', () => {
+    const p = paginate(
+      [
+        { height: 40, gapBefore: 0 },
+        { height: 40, gapBefore: 0, footer: 10 },
+        { height: 10, gapBefore: 0 },
+      ],
+      100,
+      5,
+    )
+    // 40 + 40 + 欄(5+10) = 95。次の 10 は入らない
+    expect(p.map((x) => x.items)).toEqual([[0, 1], [2]])
+  })
+  it('新しい紙から始める', () => {
+    const p = paginate([{ height: 10, gapBefore: 0 }, { height: 10, gapBefore: 0, breakBefore: true }], 100)
+    expect(p.map((x) => x.items)).toEqual([[0], [1]])
+  })
+})
+
+describe('merge・removeScript・payload', () => {
+  const sc = (id: string, at: number, text = id): Script => ({ id, title: '', text, vocab: '', updatedAt: at })
+  const base = (scripts: Script[], deleted: Deleted[] = [], layoutAt = 0): Saved => ({ scripts, deleted, currentId: scripts[0]?.id ?? null, layout: DEFAULT_LAYOUT, layoutAt })
+
+  it('片方にしか無いものは残し、同じものは新しいほう', () => {
+    const m = merge(base([sc('a', 1), sc('b', 5, 'b-old')]), base([sc('b', 9, 'b-new'), sc('c', 2)]))
+    expect(m.scripts.map((s) => [s.id, s.text]).sort()).toEqual([['a', 'a'], ['b', 'b-new'], ['c', 'c']])
+  })
+
+  it('消した印が新しければ消え、消したあとで直したものは残る', () => {
+    const local = removeScript(base([sc('a', 1), sc('b', 1)]), 'a', 10)
+    expect(local.scripts.map((s) => s.id)).toEqual(['b'])
+    expect(merge(local, base([sc('a', 5), sc('b', 1)])).scripts.map((s) => s.id)).toEqual(['b'])
+    const m = merge(local, base([sc('a', 20)]))
+    expect(m.scripts.map((s) => s.id).sort()).toEqual(['a', 'b'])
+    expect(m.deleted).toEqual([])
+  })
+
+  it('紙の見え方は、あとで変えたほう', () => {
+    const other = { ...base([], [], 9), layout: { ...DEFAULT_LAYOUT, fontSize: 30 } }
+    expect(merge(base([], [], 3), other).layout.fontSize).toBe(30)
+    expect(merge({ ...other, layoutAt: 20 }, base([], [], 3)).layout.fontSize).toBe(30)
+  })
+
+  it('書き出した形を読む。ほかのアプリのファイルは読まない', () => {
+    const p = toPayload(base([sc('a', 1)], [{ id: 'z', at: 3 }]))
+    expect(readPayload(JSON.parse(JSON.stringify(p)))).toEqual(p)
+    expect(readPayload({ app: 'dandori', scripts: [] })).toBeNull()
+  })
+})
