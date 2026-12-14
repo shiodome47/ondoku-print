@@ -60,6 +60,31 @@ describe('parseScript', () => {
   })
 })
 
+describe('行の頭の番号', () => {
+  it('「12. 」を番号として取り出し、文ごとに分けない', () => {
+    const b = parseScript('12. Hello there. How are you?\n13) "Hi." / "Hey."\nNo number. Two sentences.', { mode: 'line', split: true })
+    expect(b.map((x) => [x.label, x.text])).toEqual([
+      ['12', 'Hello there. How are you?'],
+      ['13', '"Hi." / "Hey."'],
+      [undefined, 'No number.'],
+      [undefined, 'Two sentences.'],
+    ])
+  })
+  it('» のあとの番号も読む。数だけの行や、年（1965 was）は番号にしない', () => {
+    const b = parseScript('» 7. Good morning.\n42.\n1965 was a good year.\n12.5 percent rose.', { mode: 'line', split: false })
+    expect(b.map((x) => [x.label, x.speaker, x.text])).toEqual([
+      ['7', true, 'Good morning.'],
+      [undefined, false, '42.'],
+      [undefined, false, '1965 was a good year.'],
+      [undefined, false, '12.5 percent rose.'],
+    ])
+  })
+  it('段落にまとめるときも、番号の行で区切る', () => {
+    const b = parseScript('1. One.\nmore\n2. Two.', { mode: 'paragraph', split: false })
+    expect(b.map((x) => [x.label, x.text])).toEqual([['1', 'One. more'], ['2', 'Two.']])
+  })
+})
+
 describe('splitSentences', () => {
   it('U.S. や e.g. では切らない・引用符のあとで切る', () => {
     expect(splitSentences('He moved to the U.S. last year. She said "Yes." Then left.')).toEqual([

@@ -183,7 +183,7 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 }
 
 /* 穴埋め: 文字を見えなくして、下に線（幅は、もとの語と同じ） */
-.op-blank { text-decoration: underline; text-decoration-color: #000; text-decoration-thickness: 0.07em; text-underline-offset: 0.22em; }
+.op-blank { text-decoration: underline; text-decoration-skip-ink: none; text-decoration-color: #000; text-decoration-thickness: 0.07em; text-underline-offset: 0.22em; }
 .op-hide { color: transparent; }
 /* うすい色で見せる（印刷でも、うっすら読めるくらい） */
 .op-faint { color: #c4c4c4; }
