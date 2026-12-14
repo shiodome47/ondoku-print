@@ -113,6 +113,11 @@ describe('readLayout・readSaved', () => {
     expect(s.currentId).toBe('a')
   })
 
+  it('見え方を一度も変えていなければ、いまのはじめの値。変えていれば、そのまま', () => {
+    expect(readSaved({ scripts: [], layout: { ...DEFAULT_LAYOUT, split: false }, layoutAt: 0 }).layout).toEqual(DEFAULT_LAYOUT)
+    expect(readSaved({ scripts: [], layout: { ...DEFAULT_LAYOUT, split: false }, layoutAt: 5 }).layout.split).toBe(false)
+  })
+
   it('題名が無ければ、1 行目から作る', () => {
     expect(titleOf({ id: 'a', title: '', text: '\n» Attention all businesses.\nNext', vocab: '', updatedAt: 0 })).toBe('Attention all businesses.')
     expect(titleOf({ id: 'a', title: '  ', text: '', vocab: '', updatedAt: 0 })).toBe('（題名なし）')

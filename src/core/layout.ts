@@ -41,7 +41,7 @@ export const DEFAULT_LAYOUT: Layout = {
   margin: 15,
   font: 'sans',
   mode: 'line',
-  split: false,
+  split: true,
   numbers: false,
   speakerMark: true,
   title: true,
