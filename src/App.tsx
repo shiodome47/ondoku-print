@@ -5,6 +5,8 @@ import type { Page } from './core/paginate'
 import { readSaved, removeScript, samePayload, titleOf, type Saved, type Script } from './core/store'
 import { firstAppearance, parseVocab, type VocabItem } from './core/vocab'
 import { DataPanel, JoinDialog } from './DataPanel'
+import { Library } from './Library'
+import { folderNames, shortTitle } from './core/library'
 import { loadDict } from './dict'
 import { meaningOf, type DictIndex } from './packages/eiwa'
 import { Sheets } from './Sheets'
@@ -31,7 +33,7 @@ function load(): Saved {
   } catch {
     // 読めなければ、はじめから
   }
-  const first: Script = { id: newId(), title: 'ためしの文', text: SAMPLE, vocab: SAMPLE_VOCAB, updatedAt: Date.now() }
+  const first: Script = { id: newId(), title: 'ためしの文', text: SAMPLE, vocab: SAMPLE_VOCAB, folder: '', updatedAt: Date.now() }
   return { scripts: [first], deleted: [], currentId: first.id, layout: DEFAULT_LAYOUT, layoutAt: 0 }
 }
 
@@ -59,6 +61,16 @@ export function App() {
   const sync = useSync()
   const timer = useRef(0)
   const scriptBox = useRef<HTMLTextAreaElement>(null)
+  const previewTop = useRef<HTMLElement>(null)
+  const [tab, setTabState] = useState<Tab>(readTab)
+  const setTab = (t: Tab) => {
+    setTabState(t)
+    try {
+      localStorage.setItem(TAB_KEY, t)
+    } catch {
+      // 残せなくても、使える
+    }
+  }
   const { scripts, layout: L } = saved
   const cur = scripts.find((s) => s.id === saved.currentId) ?? null
 
@@ -117,11 +129,14 @@ export function App() {
   const setScript = (patch: Partial<Script>) =>
     setSaved((s) => ({ ...s, scripts: s.scripts.map((x) => (x.id === s.currentId ? { ...x, ...patch, updatedAt: Date.now() } : x)) }))
   // 新しいスクリプト。開いているものが空なら、それを使う（空のものを増やさない）。貼る欄へ移る
-  const addScript = () => {
+  const addScript = (folder = cur?.folder ?? '') => {
     if (!cur || cur.title.trim() || cur.text.trim() || cur.vocab.trim()) {
-      const s: Script = { id: newId(), title: '', text: '', vocab: '', updatedAt: Date.now() }
+      const s: Script = { id: newId(), title: '', text: '', vocab: '', folder, updatedAt: Date.now() }
       setSaved((v) => ({ ...v, scripts: [s, ...v.scripts], currentId: s.id }))
+    } else if (cur.folder !== folder) {
+      setScript({ folder })
     }
+    setTab('edit')
     setTimeout(() => {
       scriptBox.current?.focus()
       scriptBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -131,6 +146,17 @@ export function App() {
     if (!cur) return
     if (!confirm(`「${titleOf(cur)}」を消しますか？（同期しているときは、ほかの端末からも消えます）`)) return
     setSaved((v) => removeScript(v, cur.id, Date.now()))
+    setTab('list')
+  }
+  const select = (id: string) => setSaved((s) => ({ ...s, currentId: id }))
+  // スマホ（見本が一覧の下にある）では、選んだら見本へ動く
+  const selectAndShow = (id: string) => {
+    select(id)
+    if (window.matchMedia('(max-width: 800px)').matches) setTimeout(() => previewTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+  const edit = (id: string) => {
+    select(id)
+    setTab('edit')
   }
 
   const blocks = useMemo(() => parseScript(cur?.text ?? '', { mode: L.mode, split: L.split }), [cur?.text, L.mode, L.split])
@@ -201,7 +227,9 @@ export function App() {
     window.print()
   }
 
-  const sorted = [...scripts].sort((a, b) => b.updatedAt - a.updatedAt)
+  // 一覧に出す、それぞれの文の数（いまの並べ方で）
+  const counts = useMemo(() => new Map(scripts.map((s) => [s.id, parseScript(s.text, { mode: L.mode, split: L.split }).length])), [scripts, L.mode, L.split])
+  const folders = useMemo(() => folderNames(scripts), [scripts])
   const overflow = pages.some((p) => p.overflow)
 
   return (
@@ -215,34 +243,47 @@ export function App() {
               {sync.on && <span className="op-dot" data-state={sync.status?.state ?? 'syncing'} aria-label="同期しています" />}
             </button>
           </div>
-          <p>音読用のスクリプトを、好きな文字の大きさで A4 に印刷します。</p>
           {saveFailed && <p className="op-warn-text">この端末に保存できませんでした。「書き出し・同期」から、控えをファイルに書き出してください。</p>}
         </header>
 
-        <section className="op-group">
-          <div className="op-row">
-            <select
-              aria-label="スクリプトを選ぶ"
-              value={cur?.id ?? ''}
-              onChange={(e) => setSaved((s) => ({ ...s, currentId: e.target.value }))}
-              disabled={!scripts.length}
-            >
-              {!scripts.length && <option value="">（まだありません）</option>}
-              {sorted.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {titleOf(s)}
-                </option>
-              ))}
-            </select>
-            <button type="button" onClick={addScript}>＋ 新しく</button>
-            <button type="button" className="op-danger" onClick={deleteScript} disabled={!cur}>消す</button>
-          </div>
+        <nav className="op-tabs" role="tablist" aria-label="左の画面">
+          <TabButton id="list" tab={tab} setTab={setTab}>
+            一覧<span className="op-tab-count">{scripts.length}</span>
+          </TabButton>
+          <TabButton id="edit" tab={tab} setTab={setTab}>文と語彙</TabButton>
+          <TabButton id="look" tab={tab} setTab={setTab}>紙の見え方</TabButton>
+        </nav>
 
+        {tab === 'list' && (
+          <section className="op-group" role="tabpanel" aria-label="一覧">
+            <Library saved={saved} apply={setSaved} onSelect={selectAndShow} onEdit={edit} onNew={addScript} countOf={(s) => counts.get(s.id) ?? 0} toast={toast} />
+          </section>
+        )}
+
+        {tab === 'edit' && (
+        <section className="op-group" role="tabpanel" aria-label="文と語彙">
           {cur ? (
             <>
+              <div className="op-crumb">
+                <button type="button" className="op-back" onClick={() => setTab('list')}>‹ 一覧</button>
+                <span className="op-crumb-path">
+                  {cur.folder || 'フォルダなし'}
+                  <span aria-hidden="true"> › </span>
+                  <b>{shortTitle(cur)}</b>
+                </span>
+              </div>
               <label className="op-field">
                 <span>題名</span>
                 <input value={cur.title} placeholder="例: TOEIC 公式問題集 13 Test 1 Part 4" onChange={(e) => setScript({ title: e.target.value })} />
+              </label>
+              <label className="op-field">
+                <span>フォルダ（一覧でまとめる名前。空ならフォルダなし）</span>
+                <input list="op-folder-names-edit" value={cur.folder} placeholder="例: ALL IN ONE" onChange={(e) => setScript({ folder: e.target.value })} onBlur={(e) => setScript({ folder: e.target.value.replace(/\s+/g, ' ').trim() })} />
+                <datalist id="op-folder-names-edit">
+                  {folders.map((f) => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
               </label>
               <label className="op-field">
                 <span>スクリプト（LingQ などからコピーして、そのまま貼る。行の頭の » は、話す人が変わる印）</span>
@@ -284,19 +325,29 @@ export function App() {
                 {wantDict && dict === 'error' && <small className="op-warn-text">辞書を読めませんでした。意味の空いた語は、意味なしで載ります。</small>}
                 {noMeaning.length > 0 && <small className="op-muted">辞書に無い語（意味なしで載る）: {noMeaning.join('・')}</small>}
               </div>
+              <div className="op-edit-foot">
+                <button type="button" onClick={() => addScript()}>＋ 同じフォルダに新しく</button>
+                <button type="button" className="op-danger" onClick={deleteScript}>このスクリプトを消す</button>
+              </div>
             </>
           ) : (
-            <p className="op-muted">「＋ 新しく」で、スクリプトを足します。</p>
+            <div className="op-lib-empty">
+              <p>開いているスクリプトがありません。</p>
+              <button type="button" className="op-primary" onClick={() => addScript('')}>＋ 新しく</button>
+            </div>
           )}
         </section>
+        )}
 
-        <section className="op-group">
-          <h2>紙の見え方</h2>
+        {tab === 'look' && (
+        <section className="op-group" role="tabpanel" aria-label="紙の見え方">
+          <h3 className="op-sub">文字と行</h3>
           <Slider label="文字の大きさ" unit="pt" k="fontSize" value={L.fontSize} onChange={(v) => setLayout({ fontSize: v })} />
           <Slider label="行の高さ" unit="倍" k="lineHeight" value={L.lineHeight} onChange={(v) => setLayout({ lineHeight: v })} hint="大きくすると、行の間に区切りの線や読み方を書きこめる" />
           <Slider label="文と文の間" unit="字ぶん" k="gap" value={L.gap} onChange={(v) => setLayout({ gap: v })} />
           <Slider label="紙のまわりの余白" unit="mm" k="margin" value={L.margin} onChange={(v) => setLayout({ margin: v })} />
 
+          <h3 className="op-sub">書体と並べ方</h3>
           <fieldset className="op-choice">
             <legend>書体</legend>
             <Radio name="font" checked={L.font === 'sans'} onChange={() => setLayout({ font: 'sans' })}>ゴシック（Arial など）</Radio>
@@ -318,8 +369,9 @@ export function App() {
             <Check checked={L.title} onChange={(v) => setLayout({ title: v })}>1 枚目の上に題名を出す</Check>
             <Check checked={L.pageNumbers} onChange={(v) => setLayout({ pageNumbers: v })}>紙の下に番号（1 / 3）</Check>
           </fieldset>
+          <h3 className="op-sub">語彙・チャンク</h3>
           <fieldset className="op-choice">
-            <legend>語彙・チャンクを載せるところ</legend>
+            <legend>載せるところ</legend>
             <Radio name="vplace" checked={L.vocabPlace === 'page'} onChange={() => setLayout({ vocabPlace: 'page' })}>各ページの下（そのページで初めて出たもの）</Radio>
             <Radio name="vplace" checked={L.vocabPlace === 'end'} onChange={() => setLayout({ vocabPlace: 'end' })}>最後にまとめて</Radio>
             <Radio name="vplace" checked={L.vocabPlace === 'off'} onChange={() => setLayout({ vocabPlace: 'off' })}>載せない</Radio>
@@ -337,9 +389,10 @@ export function App() {
 
           <button type="button" className="op-link" onClick={() => setSaved((s) => ({ ...s, layout: DEFAULT_LAYOUT, layoutAt: Date.now() }))}>見え方をはじめに戻す</button>
         </section>
+        )}
       </aside>
 
-      <main className="op-main">
+      <main className="op-main" ref={previewTop}>
         <div className="op-toolbar">
           <span>
             A4 で <b>{pages.length || 1}</b> 枚・{blocks.length} 文{L.mode === 'paragraph' ? '（段落）' : ''}
@@ -386,6 +439,26 @@ export function App() {
         {message}
       </div>
     </div>
+  )
+}
+
+type Tab = 'list' | 'edit' | 'look'
+const TAB_KEY = 'ondoku-print:ui:tab'
+function readTab(): Tab {
+  try {
+    const t = localStorage.getItem(TAB_KEY)
+    return t === 'edit' || t === 'look' ? t : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
+function TabButton(props: { id: Tab; tab: Tab; setTab: (t: Tab) => void; children: ReactNode }) {
+  const on = props.id === props.tab
+  return (
+    <button type="button" role="tab" aria-selected={on} className="op-tab" onClick={() => props.setTab(props.id)}>
+      {props.children}
+    </button>
   )
 }
 

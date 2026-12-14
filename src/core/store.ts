@@ -9,6 +9,8 @@ export type Script = {
   text: string
   /** 語彙・チャンク（1 行に 1 つ。「語 = 意味」） */
   vocab: string
+  /** フォルダ（一覧でまとめる名前。空ならフォルダなし） */
+  folder: string
   /** 最後に直した時刻（ミリ秒） */
   updatedAt: number
 }
@@ -48,7 +50,16 @@ function readScripts(v: unknown): Script[] {
     const x = s as Partial<Record<keyof Script, unknown>>
     if (typeof x.id !== 'string' || !x.id || typeof x.text !== 'string' || seen.has(x.id)) return []
     seen.add(x.id)
-    return [{ id: x.id, title: typeof x.title === 'string' ? x.title : '', text: x.text, vocab: typeof x.vocab === 'string' ? x.vocab : '', updatedAt: num(x.updatedAt) }]
+    return [
+      {
+        id: x.id,
+        title: typeof x.title === 'string' ? x.title : '',
+        text: x.text,
+        vocab: typeof x.vocab === 'string' ? x.vocab : '',
+        folder: typeof x.folder === 'string' ? x.folder.replace(/\s+/g, ' ').trim() : '',
+        updatedAt: num(x.updatedAt),
+      },
+    ]
   })
 }
 
