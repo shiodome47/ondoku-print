@@ -63,6 +63,7 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
     return m
   }, [order, first])
 
+  const labeled = blocks.some((b) => b.label)
   const showTitle = L.title && title.trim() !== ''
   const items: Item[] = useMemo(() => {
     const out: Item[] = []
@@ -191,14 +192,17 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
         return <h2 key={key} className="op-vhead" style={{ ...style, ...vtext }}>語彙・チャンク</h2>
       case 'ventry':
         return <div key={key} style={{ ...style, ...vtext }}>{entry(it.vi)}</div>
-      case 'block':
+      case 'block': {
+        // 行の頭に番号が書いてあれば、それを出す（そのときは自動の番号は付けない）
+        const num = labeled ? it.b.label : L.numbers ? String(it.b.n) : undefined
         return (
-          <p key={key} className={L.numbers ? 'op-blk op-has-num' : 'op-blk'} style={style}>
-            {L.numbers && <span className="op-num">{it.b.n}</span>}
+          <p key={key} className={labeled || L.numbers ? 'op-blk op-has-num' : 'op-blk'} style={style}>
+            {num && <span className="op-num">{num}</span>}
             {L.speakerMark && it.b.speaker && <span className="op-mark">» </span>}
             {marked(it.b.text, it.bi)}
           </p>
         )
+      }
     }
   }
 

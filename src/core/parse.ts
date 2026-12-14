@@ -8,6 +8,8 @@ export type Block = {
   speaker: boolean
   /** 1 からの番号 */
   n: number
+  /** 行の頭に書いてあった番号（「12. 」→ 12）。教材の通し番号など */
+  label?: string
 }
 
 export type ParseOptions = {
@@ -19,6 +21,9 @@ export type ParseOptions = {
 
 // 話す人が変わる印（LingQ の » と、よく使われる形）
 const SPEAKER = /^(?:»|≫|>>|＞＞)\s*/
+
+// 行の頭の番号（「12. 」「12) 」「12．」）。通し番号として、そのまま出す
+const LABEL = /^(\d{1,4})(?:[.)]\s+|[．）]\s*)/
 
 // 文の終わりのあとでも、切らない言葉（Mr. Smith・U.S. など）
 const ABBR = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|No|Inc|Ltd|Co|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)|\b[A-Z](?:\.[A-Z])*)\.$/
@@ -46,17 +51,28 @@ export function splitSentences(text: string): string[] {
 
 /** 貼った文を、かたまりの一覧にする */
 export function parseScript(raw: string, opt: ParseOptions): Block[] {
-  const lines: { text: string; speaker: boolean }[] = []
+  const lines: { text: string; speaker: boolean; label?: string }[] = []
   for (const line of raw.replace(/\r\n?/g, '\n').split('\n')) {
     let text = line.replace(/\s+/g, ' ').trim()
     if (!text) continue
+    let label: string | undefined
+    const takeLabel = () => {
+      const m = LABEL.exec(text)
+      if (m && text.length > m[0].length) {
+        label = m[1]
+        text = text.slice(m[0].length)
+      }
+    }
+    takeLabel()
     const speaker = SPEAKER.test(text)
     if (speaker) text = text.replace(SPEAKER, '').trim()
+    if (!label) takeLabel()
     if (!text) continue
-    if (opt.split) {
+    // 番号の付いた行は、1 つの番号で 1 かたまり（文ごとに分けない）
+    if (opt.split && !label) {
       splitSentences(text).forEach((s, i) => lines.push({ text: s, speaker: speaker && i === 0 }))
     } else {
-      lines.push({ text, speaker })
+      lines.push({ text, speaker, label })
     }
   }
 
@@ -65,7 +81,7 @@ export function parseScript(raw: string, opt: ParseOptions): Block[] {
     items = []
     for (const l of lines) {
       const last = items[items.length - 1]
-      if (last && !l.speaker) last.text += ' ' + l.text
+      if (last && !l.speaker && !l.label) last.text += ' ' + l.text
       else items.push({ ...l })
     }
   }

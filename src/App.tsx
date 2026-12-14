@@ -195,7 +195,7 @@ export function App() {
   }
 
   // 1 行に文がいくつも入っている（段落のまま貼った）のに、文ごとに分けていない
-  const canSplit = L.mode === 'line' && !L.split && blocks.some((b) => splitSentences(b.text).length > 1)
+  const canSplit = L.mode === 'line' && !L.split && blocks.some((b) => !b.label && splitSentences(b.text).length > 1)
   const print = () => {
     if (overflow && !confirm('1 枚に入りきらない段落があります。はみ出したところは印刷されません。\nこのまま印刷しますか？（「1 文ずつ改行」にするか、文字を小さくすると入ります）')) return
     window.print()
@@ -313,7 +313,7 @@ export function App() {
           <fieldset className="op-choice">
             <legend>そのほか</legend>
             <Check checked={L.split} onChange={(v) => setLayout({ split: v })}>長い行を、文（. ! ?）ごとに分ける</Check>
-            <Check checked={L.numbers} onChange={(v) => setLayout({ numbers: v })}>文に番号を付ける</Check>
+            <Check checked={L.numbers} onChange={(v) => setLayout({ numbers: v })}>文に番号を付ける（行の頭に「12. 」と書いた番号は、いつも出る）</Check>
             <Check checked={L.speakerMark} onChange={(v) => setLayout({ speakerMark: v })}>話す人が変わるところに » を出す</Check>
             <Check checked={L.title} onChange={(v) => setLayout({ title: v })}>1 枚目の上に題名を出す</Check>
             <Check checked={L.pageNumbers} onChange={(v) => setLayout({ pageNumbers: v })}>紙の下に番号（1 / 3）</Check>
