@@ -4,6 +4,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import type { Block } from './core/parse'
 import type { Layout } from './core/layout'
 import { paginate, type Measured, type Page } from './core/paginate'
+import { blankLabel } from './core/layout'
+import { blankRanges } from './core/blank'
 import { findHits, firstAppearance, type VocabItem } from './core/vocab'
 
 const PAGE_W = 210
@@ -136,18 +138,33 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
   }
   const vtext = { fontFamily: FONTS[L.font], fontSize: `${L.vocabSize}pt` }
 
-  const marked = (s: string): ReactNode => {
-    if (!useVocab || !L.underline) return s
-    const hits = findHits(s, vocab)
-    if (!hits.length) return s
+  // 本文の 1 文: 語彙に下線・穴埋めの空き（空いた語は、文字を見えなくするだけ。幅はそのまま）
+  const marked = (s: string, bi: number): ReactNode => {
+    const hits = useVocab && L.underline ? findHits(s, vocab) : []
+    const blanks = blankRanges(s, bi, L.blank, L.blankSeed, L.blankHint)
+    if (!hits.length && !blanks.length) return s
+    const cuts = new Set([0, s.length])
+    for (const h of hits) cuts.add(h.start).add(h.end)
+    for (const b of blanks) cuts.add(b.start).add(b.start + b.keep).add(b.end)
+    const at = [...cuts].sort((a, b) => a - b)
     const out: ReactNode[] = []
-    let at = 0
-    hits.forEach((h, k) => {
-      if (h.start > at) out.push(s.slice(at, h.start))
-      out.push(<u key={k} className="op-u">{s.slice(h.start, h.end)}</u>)
-      at = h.end
-    })
-    out.push(s.slice(at))
+    for (let k = 0; k + 1 < at.length; k++) {
+      const [a, z] = [at[k], at[k + 1]]
+      if (a === z) continue
+      const piece = s.slice(a, z)
+      const blank = blanks.find((b) => a >= b.start && z <= b.end)
+      if (blank) {
+        out.push(
+          <span key={k} className={a >= blank.start + blank.keep ? 'op-blank op-hide' : 'op-blank'}>
+            {piece}
+          </span>,
+        )
+      } else if (hits.some((h) => a >= h.start && z <= h.end)) {
+        out.push(<u key={k} className="op-u">{piece}</u>)
+      } else {
+        out.push(piece)
+      }
+    }
     return out
   }
 
@@ -164,7 +181,12 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
     const style = gap ? { marginTop: `${gap}px` } : undefined
     switch (it.kind) {
       case 'title':
-        return <h1 key={key} className="op-title" style={style}>{title.trim()}</h1>
+        return (
+          <h1 key={key} className="op-title" style={style}>
+            {title.trim()}
+            {L.blank > 0 && <small className="op-title-note">穴埋め {blankLabel(L.blank)}</small>}
+          </h1>
+        )
       case 'vhead':
         return <h2 key={key} className="op-vhead" style={{ ...style, ...vtext }}>語彙・チャンク</h2>
       case 'ventry':
@@ -174,7 +196,7 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
           <p key={key} className={L.numbers ? 'op-blk op-has-num' : 'op-blk'} style={style}>
             {L.numbers && <span className="op-num">{it.b.n}</span>}
             {L.speakerMark && it.b.speaker && <span className="op-mark">» </span>}
-            {marked(it.b.text)}
+            {marked(it.b.text, it.bi)}
           </p>
         )
     }

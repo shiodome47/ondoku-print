@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { DEFAULT_LAYOUT, LIMITS, type Layout } from './core/layout'
+import { BLANK_LEVELS, DEFAULT_LAYOUT, LIMITS, blankLabel, type Layout } from './core/layout'
 import { parseScript, splitSentences } from './core/parse'
 import type { Page } from './core/paginate'
 import { readSaved, removeScript, samePayload, titleOf, type Saved, type Script } from './core/store'
@@ -348,6 +348,27 @@ export function App() {
           <button type="button" className="op-primary" onClick={print} disabled={!blocks.length}>
             印刷する
           </button>
+        </div>
+        <div className="op-blankbar" role="group" aria-label="穴埋め">
+          <b>穴埋め</b>
+          <span className="op-seg">
+            {BLANK_LEVELS.map((v) => (
+              <button key={v} type="button" aria-pressed={L.blank === v} onClick={() => setLayout({ blank: v })}>
+                {blankLabel(v)}
+              </button>
+            ))}
+          </span>
+          {L.blank > 0 && (
+            <>
+              <button type="button" onClick={() => setLayout({ blankSeed: L.blankSeed + 1 })} title="同じ割合のまま、空けるところを入れ替える">
+                空けるところを変える
+              </button>
+              <label>
+                <input type="checkbox" checked={L.blankHint} onChange={(e) => setLayout({ blankHint: e.target.checked })} />
+                頭の文字を残す
+              </label>
+            </>
+          )}
         </div>
         <p className="op-tip">印刷の画面では、用紙を <b>A4</b>、倍率を <b>100%（既定）</b>にします。余白は「デフォルト」のままで大丈夫です。</p>
         <PreviewGuard>

@@ -32,6 +32,21 @@ export type Layout = {
   vocabNewPage: boolean
   /** 意味を書いていない語は、辞書の意味を載せる */
   autoMeaning: boolean
+  /** 穴埋め: 語を空ける割合（0〜100。0 は空けない） */
+  blank: number
+  /** 穴埋め: 空けた語の、頭の 1 文字を残す */
+  blankHint: boolean
+  /** 穴埋め: 空けるところの並び（変えると入れ替わる） */
+  blankSeed: number
+}
+
+/** 穴埋めのボタン（空ける割合） */
+export const BLANK_LEVELS = [0, 30, 50, 70, 90, 100] as const
+
+export function blankLabel(level: number): string {
+  if (level <= 0) return 'なし'
+  if (level >= 100) return '全部'
+  return `${Math.round(level / 10)} 割`
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -51,6 +66,9 @@ export const DEFAULT_LAYOUT: Layout = {
   underline: true,
   vocabNewPage: true,
   autoMeaning: true,
+  blank: 0,
+  blankHint: false,
+  blankSeed: 1,
 }
 
 export const LIMITS = {
@@ -88,5 +106,8 @@ export function readLayout(v: unknown): Layout {
     underline: bool(o.underline, d.underline),
     vocabNewPage: bool(o.vocabNewPage, d.vocabNewPage),
     autoMeaning: bool(o.autoMeaning, d.autoMeaning),
+    blank: typeof o.blank === 'number' && Number.isFinite(o.blank) ? Math.min(100, Math.max(0, Math.round(o.blank))) : d.blank,
+    blankHint: bool(o.blankHint, d.blankHint),
+    blankSeed: typeof o.blankSeed === 'number' && Number.isInteger(o.blankSeed) ? o.blankSeed : d.blankSeed,
   }
 }
