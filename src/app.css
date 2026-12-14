@@ -158,3 +158,26 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 @media print {
   .op-dialog-back, .op-toast { display: none !important; }
 }
+
+.op-guard {
+  margin: 24px;
+  padding: 16px;
+  border: 1px solid #e0b4b4;
+  border-radius: 8px;
+  background: #fff6f6;
+}
+@media print {
+  .op-guard { display: none; }
+}
+
+.op-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff8e1;
+  font-size: 13px;
+}

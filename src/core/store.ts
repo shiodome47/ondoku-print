@@ -67,7 +67,9 @@ export function readSaved(v: unknown): Saved {
   const o = v as Partial<Record<keyof Saved, unknown>>
   const scripts = readScripts(o.scripts)
   const currentId = typeof o.currentId === 'string' && scripts.some((s) => s.id === o.currentId) ? o.currentId : (scripts[0]?.id ?? null)
-  return { scripts, deleted: readDeleted(o.deleted), currentId, layout: readLayout(o.layout), layoutAt: num(o.layoutAt) }
+  const layoutAt = num(o.layoutAt)
+  // 見え方を一度も変えていなければ、いまのはじめの値を使う（はじめの値を直したときに、届くように）
+  return { scripts, deleted: readDeleted(o.deleted), currentId, layout: layoutAt ? readLayout(o.layout) : DEFAULT_LAYOUT, layoutAt }
 }
 
 /** 書き出し・同期で送る形にする */

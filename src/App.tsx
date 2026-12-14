@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_LAYOUT, LIMITS, type Layout } from './core/layout'
-import { parseScript } from './core/parse'
+import { parseScript, splitSentences } from './core/parse'
 import type { Page } from './core/paginate'
 import { readSaved, removeScript, samePayload, titleOf, type Saved, type Script } from './core/store'
 import { firstAppearance, parseVocab, type VocabItem } from './core/vocab'
@@ -58,6 +58,7 @@ export function App() {
   const [joinKey, setJoinKey] = useState(takeJoinKey) // 端末追加の URL で開いたとき（参加するかを、画面で確かめる）
   const sync = useSync()
   const timer = useRef(0)
+  const scriptBox = useRef<HTMLTextAreaElement>(null)
   const { scripts, layout: L } = saved
   const cur = scripts.find((s) => s.id === saved.currentId) ?? null
 
@@ -115,9 +116,16 @@ export function App() {
   const setLayout = (patch: Partial<Layout>) => setSaved((s) => ({ ...s, layout: { ...s.layout, ...patch }, layoutAt: Date.now() }))
   const setScript = (patch: Partial<Script>) =>
     setSaved((s) => ({ ...s, scripts: s.scripts.map((x) => (x.id === s.currentId ? { ...x, ...patch, updatedAt: Date.now() } : x)) }))
+  // 新しいスクリプト。開いているものが空なら、それを使う（空のものを増やさない）。貼る欄へ移る
   const addScript = () => {
-    const s: Script = { id: newId(), title: '', text: '', vocab: '', updatedAt: Date.now() }
-    setSaved((v) => ({ ...v, scripts: [s, ...v.scripts], currentId: s.id }))
+    if (!cur || cur.title.trim() || cur.text.trim() || cur.vocab.trim()) {
+      const s: Script = { id: newId(), title: '', text: '', vocab: '', updatedAt: Date.now() }
+      setSaved((v) => ({ ...v, scripts: [s, ...v.scripts], currentId: s.id }))
+    }
+    setTimeout(() => {
+      scriptBox.current?.focus()
+      scriptBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
   }
   const deleteScript = () => {
     if (!cur) return
@@ -173,7 +181,6 @@ export function App() {
     const f = firstAppearance(blocks.map((b) => b.text), written)
     return written.filter((_, i) => f[i] === null).map((v) => v.term)
   }, [blocks, written])
-  const scriptBox = useRef<HTMLTextAreaElement>(null)
   // 本文で選んだところを、語彙の欄の最後に足す
   const addSelection = () => {
     const el = scriptBox.current
@@ -185,6 +192,13 @@ export function App() {
     }
     const v = cur.vocab.replace(/\s+$/, '')
     setScript({ vocab: (v ? v + '\n' : '') + sel + ' = ' })
+  }
+
+  // 1 行に文がいくつも入っている（段落のまま貼った）のに、文ごとに分けていない
+  const canSplit = L.mode === 'line' && !L.split && blocks.some((b) => splitSentences(b.text).length > 1)
+  const print = () => {
+    if (overflow && !confirm('1 枚に入りきらない段落があります。はみ出したところは印刷されません。\nこのまま印刷しますか？（「1 文ずつ改行」にするか、文字を小さくすると入ります）')) return
+    window.print()
   }
 
   const sorted = [...scripts].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -234,6 +248,12 @@ export function App() {
                 <span>スクリプト（LingQ などからコピーして、そのまま貼る。行の頭の » は、話す人が変わる印）</span>
                 <textarea ref={scriptBox} value={cur.text} rows={12} spellCheck={false} onChange={(e) => setScript({ text: e.target.value })} placeholder="ここに英文を貼る" />
               </label>
+              {canSplit && (
+                <p className="op-hint">
+                  1 行に、文がいくつも入っています。
+                  <button type="button" onClick={() => setLayout({ split: true })}>文ごとに改行する</button>
+                </p>
+              )}
               <div className="op-field">
                 <span className="op-field-head">
                   語彙・チャンク
@@ -315,7 +335,7 @@ export function App() {
             </>
           )}
 
-          <button type="button" className="op-link" onClick={() => setSaved((s) => ({ ...s, layout: DEFAULT_LAYOUT }))}>見え方をはじめに戻す</button>
+          <button type="button" className="op-link" onClick={() => setSaved((s) => ({ ...s, layout: DEFAULT_LAYOUT, layoutAt: Date.now() }))}>見え方をはじめに戻す</button>
         </section>
       </aside>
 
@@ -325,12 +345,14 @@ export function App() {
             A4 で <b>{pages.length || 1}</b> 枚・{blocks.length} 文{L.mode === 'paragraph' ? '（段落）' : ''}
             {overflow && <span className="op-warn">　入りきらない段落があります</span>}
           </span>
-          <button type="button" className="op-primary" onClick={() => window.print()} disabled={!blocks.length}>
+          <button type="button" className="op-primary" onClick={print} disabled={!blocks.length}>
             印刷する
           </button>
         </div>
         <p className="op-tip">印刷の画面では、用紙を <b>A4</b>、倍率を <b>100%（既定）</b>にします。余白は「デフォルト」のままで大丈夫です。</p>
-        <Sheets blocks={blocks} title={cur?.title ?? ''} vocab={vocab} layout={L} onPages={setPages} />
+        <PreviewGuard>
+          <Sheets blocks={blocks} title={cur?.title ?? ''} vocab={vocab} layout={L} onPages={setPages} />
+        </PreviewGuard>
       </main>
 
       {panel && <DataPanel saved={saved} replace={setSaved} onClose={() => setPanel(false)} toast={toast} />}
@@ -340,6 +362,26 @@ export function App() {
       </div>
     </div>
   )
+}
+
+/** 見本で思わぬことが起きても、左の欄（書いたスクリプト）は消さずに残す */
+class PreviewGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(e: unknown) {
+    console.error(e)
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="op-guard">
+        <p>見本を出せませんでした。書いたスクリプトは、この端末に残っています。</p>
+        <button type="button" onClick={() => this.setState({ failed: false })}>もう一度出す</button>
+      </div>
+    )
+  }
 }
 
 function Slider(props: { label: string; unit: string; k: keyof typeof LIMITS; value: number; onChange: (v: number) => void; hint?: string }) {
@@ -363,7 +405,7 @@ function Slider(props: { label: string; unit: string; k: keyof typeof LIMITS; va
   )
 }
 
-function Radio(props: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
+function Radio(props: { name: string; checked: boolean; onChange: () => void; children: ReactNode }) {
   return (
     <label className="op-opt">
       <input type="radio" name={props.name} checked={props.checked} onChange={props.onChange} />
@@ -372,7 +414,7 @@ function Radio(props: { name: string; checked: boolean; onChange: () => void; ch
   )
 }
 
-function Check(props: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+function Check(props: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
     <label className="op-opt">
       <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />

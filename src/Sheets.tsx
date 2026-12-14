@@ -37,8 +37,9 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
   const ruler = useRef<HTMLDivElement>(null)
   const footRuler = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const [pages, setPages] = useState<Page[]>([{ items: [], overflow: false }])
-  const [gaps, setGaps] = useState<number[]>([])
+  // 紙の分け方は、測った items といっしょに持つ。本文が変わった直後（測り直す前）の 1 回は、古い分け方を使わない
+  // （使うと、もう無いかたまりの番号をさがして止まる。「＋ 新しく」・全部消す・短いスクリプトに替える、とき）
+  const [laid, setLaid] = useState<{ items: Item[] | null; pages: Page[]; gaps: number[] }>({ items: null, pages: [], gaps: [] })
   const [zoom, setZoom] = useState(1)
   const [fontsReady, setFontsReady] = useState(0)
 
@@ -113,8 +114,7 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
       return { height: k.getBoundingClientRect().height, gapBefore, footer, breakBefore: it.kind === 'vhead' && L.vocabNewPage }
     })
     const next = paginate(measured, (PAGE_H - 2 * L.margin) * MM, footerBase)
-    setGaps(measured.map((m) => m.gapBefore))
-    setPages(next)
+    setLaid({ items, pages: next, gaps: measured.map((m) => m.gapBefore) })
     onPages?.(next)
   }, [items, title, L, fontsReady, firstIn, order, vocab])
 
@@ -160,6 +160,7 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
 
   const render = (i: number, key?: number, gap?: number) => {
     const it = items[i]
+    if (!it) return null
     const style = gap ? { marginTop: `${gap}px` } : undefined
     switch (it.kind) {
       case 'title':
@@ -179,11 +180,15 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
     }
   }
 
+  const fresh = laid.items === items
+  const pages: Page[] = fresh ? laid.pages : [{ items: [], overflow: false }]
+  const gaps = laid.gaps
+
   const footOf = (p: Page) =>
     L.vocabPlace === 'page' && useVocab
       ? p.items.flatMap((i) => {
           const it = items[i]
-          return it.kind === 'block' ? (firstIn.get(it.bi) ?? []) : []
+          return it?.kind === 'block' ? (firstIn.get(it.bi) ?? []) : []
         })
       : []
 
