@@ -76,7 +76,7 @@ npm run dev
 
 1. **Workers & Pages** → **作成** → **Workers** → **Git リポジトリをインポート** で `shiodome47/ondoku-print` を選ぶ（eitango・catalog と同じ）
 2. ビルドの設定
-   - ビルドコマンド: `npm run build`
+   - ビルドコマンド: 空のままでよい（`wrangler.toml` の `[build]` で、デプロイの前に `npm run build` が自動で動く）
    - デプロイコマンド: `npx wrangler deploy`
    - ルートディレクトリ: `/`
 3. 最初のデプロイが終わると、`ondoku.shiodome47.com` が自動でできる（別の名前にするときは `wrangler.toml` の `routes` を直す）
