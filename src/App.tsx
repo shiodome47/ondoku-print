@@ -367,6 +367,10 @@ export function App() {
                 <input type="checkbox" checked={L.blankHint} onChange={(e) => setLayout({ blankHint: e.target.checked })} />
                 頭の文字を残す
               </label>
+              <label>
+                <input type="checkbox" checked={L.blankFaint} onChange={(e) => setLayout({ blankFaint: e.target.checked })} />
+                うすい色で見せる
+              </label>
             </>
           )}
         </div>

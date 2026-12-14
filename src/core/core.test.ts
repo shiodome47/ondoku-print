@@ -255,7 +255,7 @@ describe('穴埋め', () => {
   })
 
   it('保存した設定を読む', () => {
-    expect(readLayout({ blank: 250, blankHint: true, blankSeed: 4 })).toMatchObject({ blank: 100, blankHint: true, blankSeed: 4 })
-    expect(readLayout({ blank: 'x', blankSeed: 1.5 })).toMatchObject({ blank: 0, blankHint: false, blankSeed: 1 })
+    expect(readLayout({ blank: 250, blankHint: true, blankSeed: 4, blankFaint: true })).toMatchObject({ blank: 100, blankHint: true, blankSeed: 4, blankFaint: true })
+    expect(readLayout({ blank: 'x', blankSeed: 1.5 })).toMatchObject({ blank: 0, blankHint: false, blankSeed: 1, blankFaint: false })
   })
 })

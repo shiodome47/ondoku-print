@@ -38,6 +38,8 @@ export type Layout = {
   blankHint: boolean
   /** 穴埋め: 空けるところの並び（変えると入れ替わる） */
   blankSeed: number
+  /** 穴埋め: 空けた語を、見えなくせずに、うすい色で出す */
+  blankFaint: boolean
 }
 
 /** 穴埋めのボタン（空ける割合） */
@@ -69,6 +71,7 @@ export const DEFAULT_LAYOUT: Layout = {
   blank: 0,
   blankHint: false,
   blankSeed: 1,
+  blankFaint: false,
 }
 
 export const LIMITS = {
@@ -108,6 +111,7 @@ export function readLayout(v: unknown): Layout {
     autoMeaning: bool(o.autoMeaning, d.autoMeaning),
     blank: typeof o.blank === 'number' && Number.isFinite(o.blank) ? Math.min(100, Math.max(0, Math.round(o.blank))) : d.blank,
     blankHint: bool(o.blankHint, d.blankHint),
+    blankFaint: bool(o.blankFaint, d.blankFaint),
     blankSeed: typeof o.blankSeed === 'number' && Number.isInteger(o.blankSeed) ? o.blankSeed : d.blankSeed,
   }
 }
