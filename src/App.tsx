@@ -62,6 +62,21 @@ export function App() {
   const timer = useRef(0)
   const scriptBox = useRef<HTMLTextAreaElement>(null)
   const previewTop = useRef<HTMLElement>(null)
+  const [syncTipHidden, setSyncTipHidden] = useState(() => {
+    try {
+      return localStorage.getItem(SYNC_TIP_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const hideSyncTip = () => {
+    setSyncTipHidden(true)
+    try {
+      localStorage.setItem(SYNC_TIP_KEY, '1')
+    } catch {
+      // 残せなくても、いまは閉じる
+    }
+  }
   const [tab, setTabState] = useState<Tab>(readTab)
   const setTab = (t: Tab) => {
     setTabState(t)
@@ -238,12 +253,18 @@ export function App() {
         <header className="op-head">
           <div className="op-head-row">
             <h1>音読プリント</h1>
-            <button type="button" onClick={() => setPanel(true)}>
-              書き出し・同期
-              {sync.on && <span className="op-dot" data-state={sync.status?.state ?? 'syncing'} aria-label="同期しています" />}
+            <button type="button" className="op-sync-btn" onClick={() => setPanel(true)}>
+              {sync.on ? (
+                <>
+                  <span className="op-dot" data-state={sync.status?.state ?? 'syncing'} aria-hidden="true" />
+                  {sync.status?.state === 'error' ? '同期できていません' : '同期しています'}
+                </>
+              ) : (
+                '同期・書き出し'
+              )}
             </button>
           </div>
-          {saveFailed && <p className="op-warn-text">この端末に保存できませんでした。「書き出し・同期」から、控えをファイルに書き出してください。</p>}
+          {saveFailed && <p className="op-warn-text">この端末に保存できませんでした。「同期・書き出し」から、控えをファイルに書き出してください。</p>}
         </header>
 
         <nav className="op-tabs" role="tablist" aria-label="左の画面">
@@ -256,6 +277,17 @@ export function App() {
 
         {tab === 'list' && (
           <section className="op-group" role="tabpanel" aria-label="一覧">
+            {!sync.on && !syncTipHidden && (
+              <div className="op-sync-tip">
+                <p>
+                  <b>このブラウザの中だけ</b>に残っています。ほかのブラウザやスマホでも使うときは、同期をはじめます。
+                </p>
+                <div>
+                  <button type="button" onClick={() => setPanel(true)}>同期をはじめる</button>
+                  <button type="button" className="op-link" onClick={hideSyncTip}>このお知らせを閉じる</button>
+                </div>
+              </div>
+            )}
             <Library saved={saved} apply={setSaved} onSelect={selectAndShow} onEdit={edit} onNew={addScript} countOf={(s) => counts.get(s.id) ?? 0} toast={toast} />
           </section>
         )}
@@ -442,6 +474,7 @@ export function App() {
   )
 }
 
+const SYNC_TIP_KEY = 'ondoku-print:ui:sync-tip-hidden'
 type Tab = 'list' | 'edit' | 'look'
 const TAB_KEY = 'ondoku-print:ui:tab'
 function readTab(): Tab {
