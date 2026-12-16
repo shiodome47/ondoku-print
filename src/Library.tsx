@@ -172,7 +172,7 @@ export function Library({ saved, apply, onSelect, onEdit, onNew, countOf, toast 
 
       {scripts.length === 0 ? (
         <p className="op-lib-empty">
-          まだスクリプトがありません。「＋ 新しく」で英文を貼るか、上の「書き出し・同期」→「読み込む」で、ファイルから取り込みます。
+          まだスクリプトがありません。「＋ 新しく」で英文を貼るか、上の「同期・書き出し」→「読み込む」で、ファイルから取り込みます。
         </p>
       ) : groups.length === 0 ? (
         <p className="op-lib-empty">「{query}」に合うスクリプトはありません。</p>

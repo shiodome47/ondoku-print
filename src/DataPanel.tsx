@@ -1,4 +1,4 @@
-// 「書き出し・同期」の画面。控えのファイル（書き出す・読み込む）と、端末どうしの同期
+// 「同期・書き出し」の画面。控えのファイル（書き出す・読み込む）と、端末どうしの同期
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
@@ -68,11 +68,14 @@ export function DataPanel({ saved, replace, onClose, toast }: Props) {
     <div className="op-dialog-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="op-dialog" role="dialog" aria-modal="true" aria-labelledby="dp-title">
         <div className="op-dialog-head">
-          <h2 id="dp-title">書き出し・同期</h2>
+          <h2 id="dp-title">同期・書き出し</h2>
           <button type="button" onClick={onClose}>とじる</button>
         </div>
 
-        <h3>控えのファイル</h3>
+        <h3>ほかのブラウザ・端末と同期する</h3>
+        <SyncRows count={saved.scripts.length} toast={toast} />
+
+        <h3>控えのファイル（書き出す・読み込む）</h3>
         <Row
           name="書き出す"
           action={<button type="button" onClick={download}>書き出す</button>}
@@ -92,8 +95,6 @@ export function DataPanel({ saved, replace, onClose, toast }: Props) {
           {error && <p className="op-error">{error}</p>}
         </Row>
 
-        <h3>端末どうしの同期</h3>
-        <SyncRows count={saved.scripts.length} toast={toast} />
       </div>
     </div>
   )
@@ -155,7 +156,7 @@ function SyncRows({ count, toast }: { count: number; toast: Toast }) {
             </button>
           }
         >
-          <b>していません。</b>はじめると、PC で貼ったスクリプトを、ほかの端末でも印刷できます。スクリプトは、この端末の中で暗号にしてから預けるので、サーバーは中身を読めません。
+          <b>していません。</b>スクリプトは、このブラウザの中だけにあります。はじめると、ほかのブラウザやスマホでも、同じスクリプトを使えます（直すと、ほかにも届きます）。スクリプトは、この端末の中で暗号にしてから預けるので、サーバーは中身を読めません。
           {!joining && error && <p className="op-error">{error}</p>}
         </Row>
         <Row
@@ -204,7 +205,7 @@ function SyncRows({ count, toast }: { count: number; toast: Toast }) {
           </button>
         }
       >
-        足したい端末のカメラで QR を読むか、URL を、その端末のブラウザで開きます。
+        スマホなら、カメラで QR を読みます。同じ PC の別のブラウザ（Chrome と Safari など）なら、「URL をコピー」して、そのブラウザのアドレス欄に貼って開きます。「参加する」を押すと、スクリプトが入ります。
         {adding && <AddDevice toast={toast} />}
       </Row>
       <Versions toast={toast} />

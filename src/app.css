@@ -277,3 +277,11 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 .op-crumb-path b { color: var(--text); }
 .op-edit-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
 .op-edit-foot button { font-size: 13px; }
+
+/* 同期のボタンとお知らせ */
+.op-sync-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.op-sync-tip { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #fff8e1; border: 1px solid #f1dfa4; font-size: 13px; }
+.op-sync-tip p { margin: 0; line-height: 1.6; }
+.op-sync-tip div { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.op-sync-tip button:not(.op-link) { font-size: 13px; padding: 4px 12px; }
+.op-sync-tip .op-link { font-size: 12px; color: var(--muted); }
