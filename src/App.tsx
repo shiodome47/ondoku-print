@@ -351,7 +351,7 @@ export function App() {
                 {written.length > 0 && (
                   <small className={missing.length ? 'op-warn-text' : 'op-muted'}>
                     本文で見つかった: {written.length - missing.length} / {written.length}
-                    {missing.length > 0 && `（見つからない: ${missing.join('・')}。最後にまとめるときだけ載る）`}
+                    {missing.length > 0 && `（見つからない: ${missing.join('・')}。本文のあとに載せるときだけ載る）`}
                   </small>
                 )}
                 {wantDict && dict === 'error' && <small className="op-warn-text">辞書を読めませんでした。意味の空いた語は、意味なしで載ります。</small>}
@@ -404,8 +404,9 @@ export function App() {
           <h3 className="op-sub">語彙・チャンク</h3>
           <fieldset className="op-choice">
             <legend>載せるところ</legend>
-            <Radio name="vplace" checked={L.vocabPlace === 'page'} onChange={() => setLayout({ vocabPlace: 'page' })}>各ページの下（そのページで初めて出たもの）</Radio>
-            <Radio name="vplace" checked={L.vocabPlace === 'end'} onChange={() => setLayout({ vocabPlace: 'end' })}>最後にまとめて</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'end' && !L.vocabNewPage} onChange={() => setLayout({ vocabPlace: 'end', vocabNewPage: false })}>本文のあとに続けて</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'end' && L.vocabNewPage} onChange={() => setLayout({ vocabPlace: 'end', vocabNewPage: true })}>本文のあと、新しい紙に</Radio>
+            <Radio name="vplace" checked={L.vocabPlace === 'page'} onChange={() => setLayout({ vocabPlace: 'page' })}>各ページの下（何枚にもなる長い文むけ。本文の間に入る）</Radio>
             <Radio name="vplace" checked={L.vocabPlace === 'off'} onChange={() => setLayout({ vocabPlace: 'off' })}>載せない</Radio>
           </fieldset>
           {L.vocabPlace !== 'off' && (
@@ -414,7 +415,6 @@ export function App() {
               <fieldset className="op-choice">
                 <Check checked={L.underline} onChange={(v) => setLayout({ underline: v })}>本文の、語彙に入れた語に下線</Check>
                 <Check checked={L.autoMeaning} onChange={(v) => setLayout({ autoMeaning: v })}>意味を書いていない語は、辞書の意味を載せる</Check>
-                {L.vocabPlace === 'end' && <Check checked={L.vocabNewPage} onChange={(v) => setLayout({ vocabNewPage: v })}>新しい紙から始める</Check>}
               </fieldset>
             </>
           )}

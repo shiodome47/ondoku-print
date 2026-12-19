@@ -118,6 +118,8 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 .op-v b { font-weight: 700; overflow-wrap: break-word; }
 .op-v span { overflow-wrap: break-word; }
 .op-vhead { margin: 0; font-size: 1.25em; line-height: 1.4; padding-bottom: 0.2em; border-bottom: 1px solid #999; }
+/* 本文のあとに続けるときの区切り（紙の下の欄と同じ線） */
+.op-vline { border-top: 1px solid #999; height: 0.35em; }
 .op-foot { border-top: 1px solid #999; padding-top: 0.35em; }
 .op-foot .op-v { padding: 0.08em 0; }
 .op-foot-page { position: absolute; }
