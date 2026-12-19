@@ -131,6 +131,11 @@ describe('readLayout・readSaved', () => {
     expect(l.fontSize).toBe(48)
     expect(l.font).toBe('sans')
     expect(l.numbers).toBe(DEFAULT_LAYOUT.numbers)
+    // はじめは、語彙を本文のあとに続けて載せる（本文の間に挟まない）
+    expect(DEFAULT_LAYOUT.vocabPlace).toBe('end')
+    expect(DEFAULT_LAYOUT.vocabNewPage).toBe(false)
+    expect(readLayout({ vocabPlace: 'page' }).vocabPlace).toBe('page')
+    expect(readLayout({ vocabPlace: 'xx' }).vocabPlace).toBe('end')
     expect(l.margin).toBe(20)
   })
 
@@ -211,6 +216,11 @@ describe('paginate（紙の下の欄）', () => {
     )
     // 40 + 40 + 欄(5+10) = 95。次の 10 は入らない
     expect(p.map((x) => x.items)).toEqual([[0, 1], [2]])
+  })
+  it('見出しは次のかたまりと同じ紙に', () => {
+    // 見出し（10）は 80 の下に入るが、次の 20 と並べると入らない → 見出しから次の紙へ
+    const p = paginate([{ height: 80, gapBefore: 0 }, { height: 10, gapBefore: 0, keepNext: 20 }, { height: 20, gapBefore: 0 }], 100)
+    expect(p.map((x) => x.items)).toEqual([[0], [1, 2]])
   })
   it('新しい紙から始める', () => {
     const p = paginate([{ height: 10, gapBefore: 0 }, { height: 10, gapBefore: 0, breakBefore: true }], 100)

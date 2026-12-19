@@ -9,6 +9,8 @@ export type Measured = {
   footer?: number
   /** 新しい紙から始める */
   breakBefore?: boolean
+  /** 次のかたまりと同じ紙に載せたい（見出しだけが紙の下に残らないように）。次のかたまりの高さ（間を含む） */
+  keepNext?: number
 }
 
 export type Page = {
@@ -31,7 +33,8 @@ export function paginate(blocks: Measured[], pageHeight: number, footerBase = 0)
   blocks.forEach((b, i) => {
     const add = b.footer ?? 0
     const need = cur.items.length ? b.gapBefore + b.height : b.height
-    if (cur.items.length && (b.breakBefore || used + need + footWith(foot, add) > pageHeight + 0.5)) {
+    const keep = b.keepNext ?? 0
+    if (cur.items.length && (b.breakBefore || used + need + keep + footWith(foot, add) > pageHeight + 0.5)) {
       pages.push(cur)
       cur = { items: [], overflow: false }
       used = 0

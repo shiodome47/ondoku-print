@@ -111,10 +111,15 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
       if (i === 0) gapBefore = 0
       else if (prev?.kind === 'title') gapBefore = Math.max(gapBefore, 0.8 * em) // 題名の下
       else if (it.kind === 'block' && it.b.speaker) gapBefore += 0.7 * em // 話す人が変わるところは、少し広く
-      else if (it.kind === 'vhead') gapBefore = 1.5 * em
-      else if (it.kind === 'ventry') gapBefore = prev?.kind === 'vhead' ? 0.5 * vem : 0.25 * vem
+      // 本文のあとに続けるときは、紙の下の欄と同じくらい詰める（見出しは線だけ）
+      else if (it.kind === 'vhead') gapBefore = L.vocabNewPage ? 1.5 * em : 1 * em
+      else if (it.kind === 'ventry') gapBefore = prev?.kind === 'vhead' ? (L.vocabNewPage ? 0.5 * vem : 0) : L.vocabNewPage ? 0.25 * vem : 0.16 * vem
       const footer = it.kind === 'block' ? (firstIn.get(it.bi) ?? []).reduce((s, vi) => s + (entryH.get(vi) ?? 0), 0) : 0
       return { height: k.getBoundingClientRect().height, gapBefore, footer, breakBefore: it.kind === 'vhead' && L.vocabNewPage }
+    })
+    // 「語彙・チャンク」の見出しは、最初の語と同じ紙に（見出しだけが紙の下に残らないように）
+    measured.forEach((m, i) => {
+      if (items[i].kind === 'vhead' && measured[i + 1]) m.keepNext = measured[i + 1].gapBefore + measured[i + 1].height
     })
     const next = paginate(measured, (PAGE_H - 2 * L.margin) * MM, footerBase)
     setLaid({ items, pages: next, gaps: measured.map((m) => m.gapBefore) })
@@ -189,7 +194,9 @@ export function Sheets({ blocks, title, vocab, layout: L, onPages }: Props) {
           </h1>
         )
       case 'vhead':
-        return <h2 key={key} className="op-vhead" style={{ ...style, ...vtext }}>語彙・チャンク</h2>
+        return L.vocabNewPage
+          ? <h2 key={key} className="op-vhead" style={{ ...style, ...vtext }}>語彙・チャンク</h2>
+          : <div key={key} className="op-vline" style={{ ...style, ...vtext }} />
       case 'ventry':
         return <div key={key} style={{ ...style, ...vtext }}>{entry(it.vi)}</div>
       case 'block': {
