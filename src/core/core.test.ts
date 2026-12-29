@@ -355,6 +355,15 @@ describe('元の動画・ページのリンク', () => {
     expect(sourceLink('')).toBeNull()
     expect(sourceLink(undefined)).toBeNull()
   })
+  it('同じ時刻なら URL のあるほうを残す（古い画面が URL を落としても戻る）', () => {
+    const base = (scripts: Script[]): Saved => ({ scripts, deleted: [], currentId: null, layout: DEFAULT_LAYOUT, layoutAt: 0 })
+    const withUrl: Script = { id: 'a', title: '', text: 'x', vocab: '', folder: '', url: 'https://youtu.be/x', updatedAt: 5 }
+    const noUrl: Script = { id: 'a', title: '', text: 'x', vocab: '', folder: '', updatedAt: 5 }
+    expect(merge(base([noUrl]), base([withUrl])).scripts[0].url).toBe('https://youtu.be/x')
+    expect(merge(base([withUrl]), base([noUrl])).scripts[0].url).toBe('https://youtu.be/x')
+    // 新しく直したほうは、URL が無くてもそちら
+    expect(merge(base([withUrl]), base([{ ...noUrl, updatedAt: 6 }])).scripts[0].url).toBeUndefined()
+  })
   it('読みこみで URL を残す（無いものは付けない）', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x', url: ' https://youtu.be/x ' }, { id: 'b', text: 'y' }] }).scripts
     expect(s[0].url).toBe('https://youtu.be/x')

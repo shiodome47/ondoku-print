@@ -112,7 +112,8 @@ export function merge(local: Saved, other: Pick<Saved, 'scripts' | 'deleted' | '
   const byId = new Map<string, Script>()
   for (const s of [...local.scripts, ...other.scripts]) {
     const cur = byId.get(s.id)
-    if (!cur || s.updatedAt > cur.updatedAt) byId.set(s.id, s)
+    // 同じ時刻なら、URL のあるほう（URL を知らない古い画面が、読みこみや同期で URL を落とすことがあるため）
+    if (!cur || s.updatedAt > cur.updatedAt || (s.updatedAt === cur.updatedAt && !cur.url && s.url)) byId.set(s.id, s)
   }
   const scripts = [...byId.values()].filter((s) => !(del.has(s.id) && del.get(s.id)! >= s.updatedAt))
   // 消した印は、そのスクリプトがもう無いものだけ残す
