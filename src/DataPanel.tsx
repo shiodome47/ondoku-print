@@ -33,7 +33,7 @@ export function DataPanel({ saved, replace, onClose, toast }: Props) {
   }, [onClose])
 
   const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(toPayload(saved), null, 1)], { type: 'application/json' }))
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...toPayload(saved), build: __BUILD__ }, null, 1)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `ondoku-print-${today()}.json`
@@ -95,9 +95,17 @@ export function DataPanel({ saved, replace, onClose, toast }: Props) {
           {error && <p className="op-error">{error}</p>}
         </Row>
 
+        <p className="op-build">この画面の版: {buildLabel()}</p>
       </div>
     </div>
   )
+}
+
+/** この画面を作った日時（この端末の時刻で） */
+function buildLabel(): string {
+  const d = new Date(__BUILD__)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 function Row({ name, children, action }: { name: string; children: ReactNode; action?: ReactNode }) {

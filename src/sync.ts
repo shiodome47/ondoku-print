@@ -7,13 +7,16 @@
  * - src/shiodome-sync.ts は書き換えない（直すなら shiodome-sync のリポジトリで）
  */
 import { useSyncExternalStore } from 'react'
-import { merge, readPayload, toPayload, type Saved } from './core/store'
+import { merge, readPayload, toPayload, type Saved, keepUrls } from './core/store'
 import { AutoSync, SyncClient, generateSyncKey, isValidSyncKey, readSyncKeyFromHash, type SyncStatus, type VersionInfo } from './shiodome-sync'
 
 const ENDPOINT = (import.meta.env.VITE_SYNC_ENDPOINT as string | undefined) ?? 'https://sync.shiodome47.com'
 const APP = 'ondoku'
 const KEY = 'ondoku-print/sync/key'
-const PREFIX = 'ondoku-print/sync'
+// 同期の状態（版番号・未送信の印）の置き場所。古い版のタブ（OLD_PREFIX を使う）と分ける。
+// 同じ場所だと、こちらが付けた未送信の印を見て、古い版のタブが自分の古い中身を送ってしまう
+const PREFIX = 'ondoku-print/sync2'
+const OLD_PREFIX = 'ondoku-print/sync'
 
 /** アプリの側が渡す窓口。今の中身を読む・同期で受け取った中身に置き換える */
 export type SyncHost = { get(): Saved; receive(next: Saved): void }
@@ -65,6 +68,10 @@ function open(syncKey: string): AutoSync {
       const p = readPayload(value)
       if (!p) throw new Error('同期先のデータを読めませんでした')
       const cur = host!.get()
+      // URL を知らない古い版の画面（ほかの端末）が落とした URL は、手元のものを残して、送り直す
+      const kept = keepUrls(cur.scripts, p.scripts)
+      if (kept.changed) auto?.markDirty()
+      p.scripts = kept.scripts
       host!.receive({ ...cur, scripts: p.scripts, deleted: p.deleted, layout: p.layout, layoutAt: p.layoutAt, currentId: p.scripts.some((s) => s.id === cur.currentId) ? cur.currentId : (p.scripts[0]?.id ?? null) })
     },
     // 両方で直したとき: ほかの端末の中身を読んで、この端末の中身と合わせてから送る（どちらも消さない）
@@ -82,9 +89,28 @@ function open(syncKey: string): AutoSync {
   return auto
 }
 
+/**
+ * 同期の状態を、古い置き場所から 1 回だけ引き継ぐ。
+ * 未送信の印を付けておく（はじめの同期を、同期先の中身での置きかえではなく、合わせる形にするため）
+ */
+function migrateState(): void {
+  try {
+    if (localStorage.getItem(`${PREFIX}:migrated`)) return
+    localStorage.setItem(`${PREFIX}:migrated`, '1')
+    for (const k of ['revision', 'updatedAt', 'retired']) {
+      const v = localStorage.getItem(`${OLD_PREFIX}:${k}`)
+      if (v !== null) localStorage.setItem(`${PREFIX}:${k}`, v)
+    }
+    if (localStorage.getItem(`${OLD_PREFIX}:revision`) !== null) localStorage.setItem(`${PREFIX}:dirty`, '1')
+  } catch {
+    // 使えなければ、そのまま
+  }
+}
+
 /** アプリを開いたときに 1 回。同期キーがあれば、同期を始める */
 export function initSync(h: SyncHost): void {
   host = h
+  migrateState()
   const key = savedKey()
   if (key && !auto) void open(key).start()
 }
