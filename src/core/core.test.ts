@@ -3,7 +3,7 @@ import { readLayout, DEFAULT_LAYOUT } from './layout'
 import { blankRanges, countWords } from './blank'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
-import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
+import { fillUrls, merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
 import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle, sourceLink } from './library'
 import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
 
@@ -368,6 +368,15 @@ describe('元の動画・ページのリンク', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x', future: { n: 1 } }] }).scripts
     expect((s[0] as Record<string, unknown>).future).toEqual({ n: 1 })
     expect(readSaved(JSON.parse(JSON.stringify({ scripts: s }))).scripts[0]).toEqual(s[0])
+  })
+  it('ファイルの URL を、手元の新しいほうにも付ける（本文が同じときだけ）', () => {
+    const mk = (scripts: Script[]): Saved => ({ scripts, deleted: [], currentId: null, layout: DEFAULT_LAYOUT, layoutAt: 0 })
+    const local: Script = { id: 'a', title: '', text: 'x', vocab: '', folder: 'F', updatedAt: 9 }
+    const file: Script = { id: 'a', title: '', text: 'x', vocab: '', folder: '', url: 'https://youtu.be/x', updatedAt: 5 }
+    const out = fillUrls(merge(mk([local]), mk([file])), [file], 100).scripts[0]
+    expect(out).toMatchObject({ url: 'https://youtu.be/x', folder: 'F', updatedAt: 100 })
+    const edited = fillUrls(merge(mk([{ ...local, text: 'y' }]), mk([file])), [file], 100).scripts[0]
+    expect(edited.url).toBeUndefined()
   })
   it('読みこみで URL を残す（無いものは付けない）', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x', url: ' https://youtu.be/x ' }, { id: 'b', text: 'y' }] }).scripts

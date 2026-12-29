@@ -104,6 +104,22 @@ export function readPayload(v: unknown): Payload | null {
 }
 
 /**
+ * ファイルを読みこんだあと: ファイルに URL があり、手元の同じスクリプト（本文が同じ）に URL が無ければ、URL を付ける。
+ * 付けたものは今の時刻にする（同期で、URL の無い古い中身に負けないように）
+ */
+export function fillUrls(s: Saved, file: Script[], now: number): Saved {
+  const urls = new Map(file.filter((f) => f.url).map((f) => [f.id, f]))
+  let changed = false
+  const scripts = s.scripts.map((x) => {
+    const f = urls.get(x.id)
+    if (!f || x.url || f.text !== x.text) return x
+    changed = true
+    return { ...x, url: f.url, updatedAt: Math.max(now, x.updatedAt + 1) }
+  })
+  return changed ? { ...s, scripts } : s
+}
+
+/**
  * 2 つを合わせる（どちらかを選ばない）。
  * - 同じスクリプトは、あとで直したほう
  * - 片方にしか無いものは残す。ただし、消した印のほうが新しければ消す

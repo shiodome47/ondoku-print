@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
-import { merge, readPayload, toPayload, type Saved } from './core/store'
+import { fillUrls, merge, readPayload, toPayload, type Saved } from './core/store'
 import type { VersionInfo } from './shiodome-sync'
 import { beginSync, countVersion, joinSync, joinUrl, leaveSync, listVersions, parseKeyInput, restoreVersion, syncNow, useSync } from './sync'
 
@@ -53,7 +53,7 @@ export function DataPanel({ saved, replace, onClose, toast }: Props) {
         return
       }
       const before = new Set(saved.scripts.map((s) => s.id))
-      const next = merge(saved, p)
+      const next = fillUrls(merge(saved, p), p.scripts, Date.now())
       const added = next.scripts.filter((s) => !before.has(s.id)).length
       replace(next)
       toast(`読み込みました（新しいスクリプト ${added} 件。今あるものは消していません）`)
