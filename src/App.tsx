@@ -7,6 +7,7 @@ import { firstAppearance, parseVocab, type VocabItem } from './core/vocab'
 import { DataPanel, JoinDialog } from './DataPanel'
 import { Library } from './Library'
 import { folderNames, shortTitle, sourceLink } from './core/library'
+import { useNewVersion } from './version'
 import { loadDict } from './dict'
 import { meaningOf, type DictIndex } from './packages/eiwa'
 import { Sheets } from './Sheets'
@@ -53,6 +54,7 @@ function newId() {
 
 export function App() {
   const [saved, setSaved] = useState<Saved>(load)
+  const stale = useNewVersion()
   const [pages, setPages] = useState<Page[]>([])
   const [saveFailed, setSaveFailed] = useState(false)
   const [panel, setPanel] = useState(false)
@@ -265,6 +267,14 @@ export function App() {
               )}
             </button>
           </div>
+          {stale && (
+            <p className="op-newver">
+              <span>
+                新しい版が出ました。<b>開き直してください</b>（古い版のままだと、新しい欄が消えることがあります）
+              </span>
+              <button type="button" onClick={() => location.reload()}>開き直す</button>
+            </p>
+          )}
           {saveFailed && <p className="op-warn-text">この端末に保存できませんでした。「同期・書き出し」から、控えをファイルに書き出してください。</p>}
         </header>
 

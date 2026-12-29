@@ -364,6 +364,11 @@ describe('元の動画・ページのリンク', () => {
     // 新しく直したほうは、URL が無くてもそちら
     expect(merge(base([withUrl]), base([{ ...noUrl, updatedAt: 6 }])).scripts[0].url).toBeUndefined()
   })
+  it('この版が知らない欄も残す（古い版が新しい欄を消さない）', () => {
+    const s = readSaved({ scripts: [{ id: 'a', text: 'x', future: { n: 1 } }] }).scripts
+    expect((s[0] as Record<string, unknown>).future).toEqual({ n: 1 })
+    expect(readSaved(JSON.parse(JSON.stringify({ scripts: s }))).scripts[0]).toEqual(s[0])
+  })
   it('読みこみで URL を残す（無いものは付けない）', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x', url: ' https://youtu.be/x ' }, { id: 'b', text: 'y' }] }).scripts
     expect(s[0].url).toBe('https://youtu.be/x')

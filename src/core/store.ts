@@ -53,8 +53,11 @@ function readScripts(v: unknown): Script[] {
     if (typeof x.id !== 'string' || !x.id || typeof x.text !== 'string' || seen.has(x.id)) return []
     seen.add(x.id)
     const url = typeof x.url === 'string' ? x.url.trim() : ''
+    // この版が知らない欄も、そのまま残す（新しい版で足した欄を、古い版のタブや端末が消さないように）
+    const { url: _url, ...rest } = s as Record<string, unknown>
     return [
       {
+        ...rest,
         id: x.id,
         title: typeof x.title === 'string' ? x.title : '',
         text: x.text,
