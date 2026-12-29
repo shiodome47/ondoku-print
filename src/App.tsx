@@ -6,7 +6,7 @@ import { readSaved, removeScript, samePayload, titleOf, type Saved, type Script 
 import { firstAppearance, parseVocab, type VocabItem } from './core/vocab'
 import { DataPanel, JoinDialog } from './DataPanel'
 import { Library } from './Library'
-import { folderNames, shortTitle } from './core/library'
+import { folderNames, shortTitle, sourceLink } from './core/library'
 import { loadDict } from './dict'
 import { meaningOf, type DictIndex } from './packages/eiwa'
 import { Sheets } from './Sheets'
@@ -244,6 +244,7 @@ export function App() {
 
   // 一覧に出す、それぞれの文の数（いまの並べ方で）
   const counts = useMemo(() => new Map(scripts.map((s) => [s.id, parseScript(s.text, { mode: L.mode, split: L.split }).length])), [scripts, L.mode, L.split])
+  const source = sourceLink(cur?.url)
   const folders = useMemo(() => folderNames(scripts), [scripts])
   const overflow = pages.some((p) => p.overflow)
 
@@ -316,6 +317,10 @@ export function App() {
                     <option key={f} value={f} />
                   ))}
                 </datalist>
+              </label>
+              <label className="op-field">
+                <span>元の動画・ページの URL（あれば。画面にリンクが出る。印刷には出ない）</span>
+                <input type="url" inputMode="url" value={cur.url ?? ''} placeholder="例: https://www.youtube.com/watch?v=…" onChange={(e) => setScript({ url: e.target.value })} onBlur={(e) => setScript({ url: e.target.value.trim() })} />
               </label>
               <label className="op-field">
                 <span>スクリプト（LingQ などからコピーして、そのまま貼る。行の頭の » は、話す人が変わる印）</span>
@@ -430,6 +435,11 @@ export function App() {
             A4 で <b>{pages.length || 1}</b> 枚・{blocks.length} 文{L.mode === 'paragraph' ? '（段落）' : ''}
             {overflow && <span className="op-warn">　入りきらない段落があります</span>}
           </span>
+          {source && (
+            <a className="op-source" href={source.href} target="_blank" rel="noopener noreferrer">
+              {source.youtube ? '▶ ' : ''}{source.site} で見る ↗
+            </a>
+          )}
           <button type="button" className="op-primary" onClick={print} disabled={!blocks.length}>
             印刷する
           </button>

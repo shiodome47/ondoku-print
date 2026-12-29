@@ -29,6 +29,25 @@ export function shortTitle(s: Script): string {
   return rest || t
 }
 
+/**
+ * 元の動画・ページへのリンク。http(s) のものだけ（「www.」「youtu」で始まるものは https を付ける）。
+ * YouTube なら「YouTube」、ほかはそのサイトの名前を出す
+ */
+export function sourceLink(url: string | undefined): { href: string; site: string; youtube: boolean } | null {
+  let u = (url ?? '').trim()
+  if (!u) return null
+  if (/^(www\.|youtu\.be\/|youtube\.com\/|m\.youtube\.com\/)/i.test(u)) u = 'https://' + u
+  if (!/^https?:\/\//i.test(u)) return null
+  let host: string
+  try {
+    host = new URL(u).hostname.replace(/^(www|m)\./, '')
+  } catch {
+    return null
+  }
+  const youtube = host === 'youtube.com' || host === 'youtu.be'
+  return { href: u, site: youtube ? 'YouTube' : host, youtube }
+}
+
 /** さがす言葉に合うか（空白で区切った言葉が、全部、題名・フォルダ・本文のどこかにある） */
 export function matches(s: Script, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)

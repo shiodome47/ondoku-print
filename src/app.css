@@ -70,6 +70,10 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 .op-main { padding: 16px 20px 40px; min-width: 0; }
 .op-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .op-warn { color: var(--danger); font-weight: 700; }
+/* 元の動画・ページへのリンク（画面だけ。印刷には出ない） */
+.op-source { margin-left: auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--accent); font-weight: 700; text-decoration: none; }
+.op-source:hover { border-color: var(--accent); }
+.op-file-link { color: var(--accent); }
 .op-tip { color: var(--muted); font-size: 13px; margin: 6px 0 12px; }
 
 /* 紙の見本 */

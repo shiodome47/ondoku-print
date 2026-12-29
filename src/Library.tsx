@@ -1,7 +1,7 @@
 // スクリプトの一覧。フォルダでまとめて、ファイルの一覧のように見る。さがす・並べる・まとめて移す・消す
 
 import { useMemo, useState } from 'react'
-import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle, type SortKey } from './core/library'
+import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle, type SortKey, sourceLink } from './core/library'
 import type { Saved, Script } from './core/store'
 
 type Props = {
@@ -232,6 +232,7 @@ export function Library({ saved, apply, onSelect, onEdit, onNew, countOf, toast 
                             <span className="op-file-title">{title}</span>
                             <span className="op-file-meta">
                               {countOf(s)} 文{s.vocab.trim() ? `・語彙 ${s.vocab.split('\n').filter((l) => l.trim()).length}` : ''}
+                              {sourceLink(s.url) && <span className="op-file-link" title={s.url}>{sourceLink(s.url)?.youtube ? '▶ 動画' : 'リンク'}</span>}
                               <span className="op-file-date">{when(s.updatedAt)}</span>
                             </span>
                           </button>
