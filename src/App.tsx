@@ -13,7 +13,10 @@ import { meaningOf, type DictIndex } from './packages/eiwa'
 import { Sheets } from './Sheets'
 import { initSync, markDirty, takeJoinKey, useSync } from './sync'
 
-const KEY = 'ondoku-print:v1'
+// v2: リンクの欄を足す前の版のタブ（v1 に書く）と、置き場所を分ける。
+// 古い版のタブは、知らない欄（url）を落として書き戻すので、同じ場所を使うと、開いたままの古いタブがリンクを消してしまう
+const KEY = 'ondoku-print:v2'
+const OLD_KEY = 'ondoku-print:v1'
 
 const SAMPLE_VOCAB = `community garden = 地域の菜園
 plant
@@ -29,7 +32,8 @@ We will move them outside next week, when the weather is warmer.`
 
 function load(): Saved {
   try {
-    const raw = localStorage.getItem(KEY)
+    // はじめて v2 で開いたときは、v1 の中身を引き継ぐ（v1 は消さない）
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY)
     if (raw) return readSaved(JSON.parse(raw))
   } catch {
     // 読めなければ、はじめから

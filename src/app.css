@@ -51,6 +51,7 @@ textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospa
 .op-field > span { font-size: 13px; color: var(--muted); }
 .op-muted { color: var(--muted); margin: 0; }
 .op-warn-text { color: var(--danger); }
+.op-build { margin: 14px 0 0; color: var(--muted); font-size: 12px; text-align: right; }
 .op-newver { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #e8c770; border-radius: 8px; background: #fff8e1; font-size: 13px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .op-newver button { margin-left: auto; }
 .op-field-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; color: var(--muted); }

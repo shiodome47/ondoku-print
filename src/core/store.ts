@@ -120,6 +120,22 @@ export function fillUrls(s: Saved, file: Script[], now: number): Saved {
 }
 
 /**
+ * 同期先の中身で置きかえるとき: 手元に URL があり、同期先の同じスクリプトに無く、同期先のほうが新しくなければ、URL を残す。
+ * （URL を知らない古い版の画面は、時刻を変えずに URL だけ落とす。新しい版で URL を消したときは、時刻が新しくなる）
+ */
+export function keepUrls(local: Script[], remote: Script[]): { scripts: Script[]; changed: boolean } {
+  const mine = new Map(local.filter((l) => l.url).map((l) => [l.id, l]))
+  let changed = false
+  const scripts = remote.map((r) => {
+    const l = mine.get(r.id)
+    if (!l || r.url || r.updatedAt > l.updatedAt) return r
+    changed = true
+    return { ...r, url: l.url }
+  })
+  return { scripts, changed }
+}
+
+/**
  * 2 つを合わせる（どちらかを選ばない）。
  * - 同じスクリプトは、あとで直したほう
  * - 片方にしか無いものは残す。ただし、消した印のほうが新しければ消す
