@@ -4,7 +4,7 @@ import { blankRanges, countWords } from './blank'
 import { paginate } from './paginate'
 import { parseScript, splitSentences } from './parse'
 import { merge, readPayload, readSaved, removeScript, titleOf, toPayload, type Deleted, type Saved, type Script } from './store'
-import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle } from './library'
+import { folderNames, groupScripts, moveToFolder, removeScripts, renameFolder, shortTitle, sourceLink } from './library'
 import { findHits, firstAppearance, parseVocab, termRegex } from './vocab'
 
 const LINGQ = `Part four, directions.
@@ -343,5 +343,21 @@ describe('一覧（フォルダ）', () => {
   it('フォルダを読む（無ければ空）', () => {
     const s = readSaved({ scripts: [{ id: 'a', text: 'x', folder: '  A   B ' }, { id: 'b', text: 'y' }] })
     expect(s.scripts.map((x) => x.folder)).toEqual(['A B', ''])
+  })
+})
+
+describe('元の動画・ページのリンク', () => {
+  it('http(s) だけ。www. や youtu.be は https を付ける', () => {
+    expect(sourceLink('https://www.youtube.com/watch?v=Unzc731iCUY')).toEqual({ href: 'https://www.youtube.com/watch?v=Unzc731iCUY', site: 'YouTube', youtube: true })
+    expect(sourceLink('youtu.be/Unzc731iCUY')?.href).toBe('https://youtu.be/Unzc731iCUY')
+    expect(sourceLink('www.example.com/a')).toEqual({ href: 'https://www.example.com/a', site: 'example.com', youtube: false })
+    expect(sourceLink('javascript:alert(1)')).toBeNull()
+    expect(sourceLink('')).toBeNull()
+    expect(sourceLink(undefined)).toBeNull()
+  })
+  it('読みこみで URL を残す（無いものは付けない）', () => {
+    const s = readSaved({ scripts: [{ id: 'a', text: 'x', url: ' https://youtu.be/x ' }, { id: 'b', text: 'y' }] }).scripts
+    expect(s[0].url).toBe('https://youtu.be/x')
+    expect('url' in s[1]).toBe(false)
   })
 })

@@ -11,6 +11,8 @@ export type Script = {
   vocab: string
   /** フォルダ（一覧でまとめる名前。空ならフォルダなし） */
   folder: string
+  /** 元の動画・ページ（YouTube など）の URL。画面にリンクを出す（印刷には出ない） */
+  url?: string
   /** 最後に直した時刻（ミリ秒） */
   updatedAt: number
 }
@@ -50,6 +52,7 @@ function readScripts(v: unknown): Script[] {
     const x = s as Partial<Record<keyof Script, unknown>>
     if (typeof x.id !== 'string' || !x.id || typeof x.text !== 'string' || seen.has(x.id)) return []
     seen.add(x.id)
+    const url = typeof x.url === 'string' ? x.url.trim() : ''
     return [
       {
         id: x.id,
@@ -57,6 +60,7 @@ function readScripts(v: unknown): Script[] {
         text: x.text,
         vocab: typeof x.vocab === 'string' ? x.vocab : '',
         folder: typeof x.folder === 'string' ? x.folder.replace(/\s+/g, ' ').trim() : '',
+        ...(url ? { url } : {}),
         updatedAt: num(x.updatedAt),
       },
     ]
