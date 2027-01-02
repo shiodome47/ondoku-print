@@ -78,7 +78,7 @@ npm run dev
 | `src/core/store.ts` | 残す形・書き出しと同期の形（`Payload`）・**合わせる計算**（`merge`。消した印も） |
 | `src/packages/eiwa/` | **アプリの中の部品**: 英和辞書を引く計算（ちょっと辞書の `src/lookup.js` から）。辞書のファイルは `public/dict/` |
 | `src/dict.ts` | 辞書を、要るときに 1 回だけ読みこむ |
-| `src/sync.ts`・`src/shiodome-sync.ts` | 同期（だんどり帳と同じ作り）。`shiodome-sync.ts` は shiodome-sync のクライアントの写し（書き換えない） |
+| `src/sync.ts` | 同期（だんどり帳と同じ作り）。同期のクライアントは npm の `@shiodome47/sync-client`（直すのは shiodome-sync のリポジトリ） |
 | `src/DataPanel.tsx` | 「同期・書き出し」の画面と、端末追加の URL で開いたときの確かめ |
 | `src/core/library.ts` | 一覧: フォルダでまとめる・さがす・数の順に並べる・まとめて移す・名前を変える・まとめて消す |
 | `src/Library.tsx` | 一覧の画面 |
