@@ -4,11 +4,11 @@
  * - 2 つの端末で別々に直したときは、どちらかを選ばせず、両方を合わせる（core/store.ts の merge）。
  *   片方にしか無いものは残り、消したものは消えたまま
  * - 同期キーは、この端末のブラウザの中（localStorage）に置く
- * - src/shiodome-sync.ts は書き換えない（直すなら shiodome-sync のリポジトリで）
+ * - 同期のクライアントは npm の @shiodome47/sync-client（直すなら shiodome-sync のリポジトリの client/ で）
  */
 import { useSyncExternalStore } from 'react'
 import { merge, readPayload, toPayload, type Saved, keepUrls } from './core/store'
-import { AutoSync, SyncClient, generateSyncKey, isValidSyncKey, readSyncKeyFromHash, type SyncStatus, type VersionInfo } from './shiodome-sync'
+import { AutoSync, SyncClient, generateSyncKey, isValidSyncKey, readSyncKeyFromHash, type SyncStatus, type VersionInfo } from '@shiodome47/sync-client'
 
 const ENDPOINT = (import.meta.env.VITE_SYNC_ENDPOINT as string | undefined) ?? 'https://sync.shiodome47.com'
 const APP = 'ondoku'

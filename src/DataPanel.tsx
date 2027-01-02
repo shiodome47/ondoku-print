@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { fillUrls, merge, readPayload, toPayload, type Saved } from './core/store'
-import type { VersionInfo } from './shiodome-sync'
+import type { VersionInfo } from '@shiodome47/sync-client'
 import { beginSync, countVersion, joinSync, joinUrl, leaveSync, listVersions, parseKeyInput, restoreVersion, syncNow, useSync } from './sync'
 
 export type Toast = (message: string) => void
